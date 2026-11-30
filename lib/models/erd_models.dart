@@ -81,14 +81,14 @@ enum PaymentStatus {
 
   String get label => switch (this) {
         PaymentStatus.unpaid => 'Belum Bayar',
-        PaymentStatus.pending => 'Menunggu Verifikasi',
+        PaymentStatus.pending => 'Menunggu Dicek',
         PaymentStatus.paid => 'Lunas',
         PaymentStatus.rejected => 'Perlu Konfirmasi Ulang',
       };
 
   String get shortLabel => switch (this) {
         PaymentStatus.unpaid => 'Belum Bayar',
-        PaymentStatus.pending => 'Verifikasi',
+        PaymentStatus.pending => 'Menunggu Dicek',
         PaymentStatus.paid => 'Lunas',
         PaymentStatus.rejected => 'Ditolak',
       };

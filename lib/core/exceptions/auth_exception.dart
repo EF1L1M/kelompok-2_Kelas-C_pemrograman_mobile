@@ -1,7 +1,7 @@
 // ============================================================================
 // ADVANCE DART: CUSTOM EXCEPTION
 // Menangani error Firebase Auth, Cloud Firestore, dan otorisasi RBAC
-// dengan pesan Bahasa Indonesia yang ramah pengguna (NFR-04).
+// dengan pesan Bahasa Indonesia yang ramah & konsisten memakai "kamu" (NFR-04).
 // ============================================================================
 
 class AppAuthException implements Exception {
@@ -17,49 +17,71 @@ class AppAuthException implements Exception {
     return switch (code) {
       'user-not-found' => const AppAuthException(
           code: 'user-not-found',
-          message: 'Akun dengan email tersebut tidak ditemukan.',
+          message: 'Akun dengan email ini belum terdaftar.',
         ),
       'wrong-password' || 'invalid-credential' => const AppAuthException(
           code: 'invalid-credential',
-          message: 'Email atau kata sandi yang Anda masukkan salah.',
+          message: 'Email atau kata sandi yang kamu masukkan salah.',
         ),
       'email-already-in-use' => const AppAuthException(
           code: 'email-already-in-use',
-          message: 'Email sudah terdaftar. Silakan masuk atau gunakan email lain.',
+          message: 'Email ini sudah terdaftar. Yuk langsung masuk atau pakai email lain.',
         ),
       'weak-password' => const AppAuthException(
           code: 'weak-password',
-          message: 'Kata sandi terlalu lemah (minimal 6 karakter).',
+          message:
+              'Kata sandi terlalu lemah. Pakai minimal 8 karakter dengan huruf besar, huruf kecil, dan angka.',
         ),
       'invalid-email' => const AppAuthException(
           code: 'invalid-email',
-          message: 'Format alamat email tidak valid.',
+          message: 'Format alamat email belum valid.',
+        ),
+      'email-not-verified' => const AppAuthException(
+          code: 'email-not-verified',
+          message:
+              'Email kamu belum terverifikasi. Buka tautan verifikasi di kotak masuk atau folder Spam dulu ya.',
         ),
       'user-disabled' => const AppAuthException(
           code: 'user-disabled',
-          message: 'Akun ini telah dinonaktifkan. Hubungi administrator.',
+          message: 'Akun ini sedang dinonaktifkan. Hubungi admin ya.',
         ),
       'too-many-requests' => const AppAuthException(
           code: 'too-many-requests',
-          message: 'Terlalu banyak percobaan. Silakan tunggu beberapa saat lalu coba lagi.',
+          message:
+              'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi ya.',
+        ),
+      'popup-closed-by-user' || 'cancelled-popup-request' => const AppAuthException(
+          code: 'popup-closed-by-user',
+          message: 'Proses masuk dengan Google dibatalkan.',
+        ),
+      'popup-blocked' => const AppAuthException(
+          code: 'popup-blocked',
+          message:
+              'Jendela login Google diblokir browser. Izinkan pop-up lalu coba lagi ya.',
+        ),
+      'account-exists-with-different-credential' => const AppAuthException(
+          code: 'account-exists-with-different-credential',
+          message:
+              'Email ini sudah terdaftar dengan cara masuk berbeda. Coba masuk pakai Email & Kata Sandi ya.',
         ),
       'network-request-failed' || 'unavailable' => const AppAuthException(
           code: 'network-request-failed',
           message:
-              'Tidak dapat terhubung ke server Firebase. Pastikan Firebase Emulator sedang berjalan atau periksa koneksi internet Anda.',
+              'Belum bisa terhubung ke server. Periksa koneksi internetmu lalu coba lagi.',
         ),
       'operation-not-allowed' => const AppAuthException(
           code: 'operation-not-allowed',
-          message: 'Metode autentikasi ini belum diaktifkan pada konfigurasi Firebase.',
+          message:
+              'Metode masuk ini belum diaktifkan di pengaturan Firebase.',
         ),
       'permission-denied' || 'unauthorized-group' => const AppAuthException(
           code: 'permission-denied',
           message:
-              'Akses ditolak: Anda belum terdaftar sebagai anggota grup atau tidak memiliki izin untuk tindakan ini.',
+              'Akses ditolak: pastikan emailmu sudah terverifikasi dan kamu punya izin di grup ini.',
         ),
       _ => AppAuthException(
           code: code,
-          message: 'Terjadi kesalahan ($code). Silakan coba lagi.',
+          message: 'Ada kendala ($code). Coba lagi sebentar ya.',
         ),
     };
   }

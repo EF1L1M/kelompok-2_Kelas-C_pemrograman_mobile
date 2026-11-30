@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "97060047034",
+    "project_id": "bagitigakan",
+    "storage_bucket": "bagitigakan.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:97060047034:android:bf0df9763865ffe89fda83",
+        "android_client_info": {
+          "package_name": "com.example.smart_split_bill"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBZ3wE-X6vbqx_zjapUSTHv9Hk4c8BkOPE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

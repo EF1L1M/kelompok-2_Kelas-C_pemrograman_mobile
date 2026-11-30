@@ -170,7 +170,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'Lingkaran Patungan (${groupState.groups.length})',
+                            'Grup Patungan (${groupState.groups.length})',
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w900,
@@ -243,7 +243,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                         const SizedBox(height: 16),
                         Text(
                           groupState.groups.isEmpty
-                              ? 'Belum Ada Lingkaran Patungan'
+                              ? 'Belum Ada Grup Patungan'
                               : 'Grup Tidak Ditemukan',
                           style: const TextStyle(
                             fontWeight: FontWeight.w900,
@@ -393,7 +393,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                 clipBehavior: Clip.none,
                 children: [
                   IconButton(
-                    tooltip: 'Kabar Patungan',
+                    tooltip: 'Notifikasi',
                     style: IconButton.styleFrom(
                       backgroundColor:
                           AppTheme.warmCream.withValues(alpha: 0.14),
@@ -455,7 +455,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Posisi Saldo Patunganmu',
+                      'Ringkasan Saldo',
                       style: TextStyle(
                         color: AppTheme.warmCream.withValues(alpha: 0.78),
                         fontSize: 12.5,
@@ -496,10 +496,10 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                   ),
                   child: Text(
                     isPositive
-                        ? 'Surplus Piutang'
+                        ? 'Akan Diterima'
                         : isNegative
-                            ? 'Perlu Dilunasi'
-                            : 'Impun & Lega',
+                            ? 'Harus Dibayar'
+                            : 'Semua Lunas',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 11.5,
@@ -540,7 +540,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Utang Kamu',
+                            'Harus Dibayar',
                             style: TextStyle(
                               fontSize: 11.5,
                               color: AppTheme.warmCream.withValues(alpha: 0.72),
@@ -590,7 +590,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Piutang Teman',
+                            'Harus Diterima',
                             style: TextStyle(
                               fontSize: 11.5,
                               color: AppTheme.warmCream.withValues(alpha: 0.72),
@@ -716,7 +716,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                           child: Text(
                             item.isCreator
                                 ? (hasPendingToVerify
-                                    ? '${item.pendingVerificationCount} klaim masuk'
+                                    ? '${item.pendingVerificationCount} perlu dicek'
                                     : 'Menunggu teman')
                                 : item.myStatus.shortLabel,
                             maxLines: 1,
@@ -893,20 +893,20 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                     const Spacer(),
                     if (groupBalance.totalYouOweIdr > 0)
                       _InlineMoneyPill(
-                        label: 'Utang ${groupBalance.totalYouOweIdr.toRupiah()}',
+                        label: 'Bayar ${groupBalance.totalYouOweIdr.toRupiah()}',
                         bg: AppTheme.apricotWash,
                         fg: AppTheme.terracotta,
                       )
                     else if (groupBalance.totalOwedToYouIdr > 0)
                       _InlineMoneyPill(
                         label:
-                            'Piutang ${groupBalance.totalOwedToYouIdr.toRupiah()}',
+                            'Terima ${groupBalance.totalOwedToYouIdr.toRupiah()}',
                         bg: AppTheme.sageWash,
                         fg: AppTheme.primaryEmerald,
                       )
                     else
                       const Text(
-                        'Semua beres ✓',
+                        'Semua lunas ✓',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
@@ -1002,8 +1002,8 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
             const SizedBox(height: 6),
             Text(
               FirebaseAppConfig.useEmulator
-                  ? 'Terhubung ke Firebase Local Emulator (${FirebaseAppConfig.emulatorHost})'
-                  : 'Terhubung ke Firebase Cloud (${FirebaseAppConfig.projectId})',
+                  ? 'Mode Emulator Lokal (${FirebaseAppConfig.emulatorHost})'
+                  : 'Sinkronisasi Online Aktif · Data tersimpan aman',
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,

@@ -7,34 +7,19 @@ import '../../../repositories/auth_repository.dart';
 import 'auth_state.dart';
 
 // ============================================================================
-// AUTH CUBIT (FIREBASE AUTH STATE MANAGEMENT)
-// Memantau Stream sesi Firebase Auth secara real-time, menyimpan perangkat
-// ke USER_DEVICES, dan menyediakan ChangeNotifier untuk GoRouter Auth Guard.
+// AUTH CUBIT (FIREBASE AUTH + EMAIL VERIFICATION GATE + GOOGLE SIGN-IN)
+// Memantau Stream sesi Firebase Auth secara real-time, menahan akun yang belum
+// memverifikasi email di /verify-email, dan menyediakan ChangeNotifier untuk
+// GoRouter Auth Guard.
 // ============================================================================
 
 class AuthCubit extends Cubit<AuthState> with ChangeNotifier {
   final AuthRepository _authRepository;
-  StreamSubscription<AppUser?>? _authSub;
+  StreamSubscription<AuthSessionSnapshot>? _authSub;
 
   AuthCubit(this._authRepository) : super(const AuthInitial()) {
-    _authSub = _authRepository.authStateChanges.listen(
-      (user) {
-        if (user != null) {
-          emit(
-            AuthAuthenticated(
-              user: user,
-              fcmToken: _authRepository.getActiveFcmToken(user.uid),
-            ),
-          );
-        } else {
-          emit(
-            AuthUnauthenticated(
-              showOnboardingFirst: !_authRepository.hasSeenOnboarding,
-            ),
-          );
-        }
-        notifyListeners();
-      },
+    _authSub = _authRepository.authSessionChanges.listen(
+      _emitFromSessionSnapshot,
       onError: (_) {
         emit(
           AuthUnauthenticated(
@@ -52,9 +37,53 @@ class AuthCubit extends Cubit<AuthState> with ChangeNotifier {
     return _authRepository.currentUser;
   }
 
+  void _emitFromSessionSnapshot(AuthSessionSnapshot snapshot) {
+    switch (snapshot) {
+      case AuthSessionVerified(:final user):
+        final current = state;
+        if (current is! AuthAuthenticated ||
+            current.user.uid != user.uid ||
+            current.user.fullName != user.fullName) {
+          emit(
+            AuthAuthenticated(
+              user: user,
+              fcmToken: _authRepository.getActiveFcmToken(user.uid),
+            ),
+          );
+          notifyListeners();
+        }
+      case AuthSessionNeedsVerification(
+          :final uid,
+          :final email,
+          :final fullName,
+        ):
+        final current = state;
+        if (current is! AuthEmailUnverified ||
+            current.uid != uid ||
+            current.email != email ||
+            current.fullName != fullName) {
+          emit(
+            AuthEmailUnverified(
+              uid: uid,
+              email: email,
+              fullName: fullName,
+            ),
+          );
+          notifyListeners();
+        }
+      case AuthSessionSignedOut():
+        emit(
+          AuthUnauthenticated(
+            showOnboardingFirst: !_authRepository.hasSeenOnboarding,
+          ),
+        );
+        notifyListeners();
+    }
+  }
+
   Future<void> completeOnboarding() async {
     await _authRepository.markOnboardingComplete();
-    if (state is! AuthAuthenticated) {
+    if (state is! AuthAuthenticated && state is! AuthEmailUnverified) {
       emit(const AuthUnauthenticated(showOnboardingFirst: false));
       notifyListeners();
     }
@@ -66,22 +95,11 @@ class AuthCubit extends Cubit<AuthState> with ChangeNotifier {
   }) async {
     emit(const AuthLoading('Masuk ke akun BagiTigaKan...'));
     try {
-      final user = await _authRepository.signInWithEmailAndPassword(
+      final snapshot = await _authRepository.signInWithEmailAndPassword(
         email: email,
         password: password,
       );
-      final current = state;
-      if (current is! AuthAuthenticated ||
-          current.user.uid != user.uid ||
-          current.user.fullName != user.fullName) {
-        emit(
-          AuthAuthenticated(
-            user: user,
-            fcmToken: _authRepository.getActiveFcmToken(user.uid),
-          ),
-        );
-        notifyListeners();
-      }
+      _emitFromSessionSnapshot(snapshot);
     } on AppAuthException catch (e) {
       emit(AuthError(e.message));
       emit(const AuthUnauthenticated(showOnboardingFirst: false));
@@ -93,30 +111,35 @@ class AuthCubit extends Cubit<AuthState> with ChangeNotifier {
     }
   }
 
+  Future<void> signInWithGoogle() async {
+    emit(const AuthLoading('Menghubungkan akun Google...'));
+    try {
+      final snapshot = await _authRepository.signInWithGoogle();
+      _emitFromSessionSnapshot(snapshot);
+    } on AppAuthException catch (e) {
+      emit(AuthError(e.message));
+      emit(const AuthUnauthenticated(showOnboardingFirst: false));
+      notifyListeners();
+    } catch (e) {
+      emit(AuthError('Gagal masuk dengan Google: $e'));
+      emit(const AuthUnauthenticated(showOnboardingFirst: false));
+      notifyListeners();
+    }
+  }
+
   Future<void> registerWithEmail({
     required String fullName,
     required String email,
     required String password,
   }) async {
-    emit(const AuthLoading('Mendaftarkan akun & menyiapkan profil...'));
+    emit(const AuthLoading('Mendaftarkan akun & mengirim email verifikasi...'));
     try {
-      final user = await _authRepository.registerWithEmailAndPassword(
+      final snapshot = await _authRepository.registerWithEmailAndPassword(
         fullName: fullName,
         email: email,
         password: password,
       );
-      final current = state;
-      if (current is! AuthAuthenticated ||
-          current.user.uid != user.uid ||
-          current.user.fullName != user.fullName) {
-        emit(
-          AuthAuthenticated(
-            user: user,
-            fcmToken: _authRepository.getActiveFcmToken(user.uid),
-          ),
-        );
-        notifyListeners();
-      }
+      _emitFromSessionSnapshot(snapshot);
     } on AppAuthException catch (e) {
       emit(AuthError(e.message));
       emit(const AuthUnauthenticated(showOnboardingFirst: false));
@@ -125,6 +148,34 @@ class AuthCubit extends Cubit<AuthState> with ChangeNotifier {
       emit(AuthError('Gagal mendaftar: $e'));
       emit(const AuthUnauthenticated(showOnboardingFirst: false));
       notifyListeners();
+    }
+  }
+
+  /// Mengecek apakah user sudah mengklik tautan verifikasi di emailnya.
+  /// Mengembalikan `null` jika sukses terverifikasi, atau pesan info/error jika belum.
+  Future<String?> checkEmailVerified() async {
+    try {
+      final verifiedUser = await _authRepository.reloadAndCheckEmailVerified();
+      if (verifiedUser == null) {
+        return 'Email belum diverifikasi. Pastikan kamu sudah klik tautan di kotak masuk atau folder Spam ya.';
+      }
+      _emitFromSessionSnapshot(AuthSessionVerified(verifiedUser));
+      return null;
+    } on AppAuthException catch (e) {
+      return e.message;
+    } catch (e) {
+      return 'Gagal memeriksa verifikasi email: $e';
+    }
+  }
+
+  Future<String?> resendVerificationEmail() async {
+    try {
+      await _authRepository.resendVerificationEmail();
+      return null;
+    } on AppAuthException catch (e) {
+      return e.message;
+    } catch (e) {
+      return 'Gagal mengirim ulang email verifikasi: $e';
     }
   }
 

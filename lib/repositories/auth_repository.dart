@@ -8,11 +8,36 @@ import '../core/firebase/firebase_config.dart';
 import '../models/erd_models.dart';
 
 // ============================================================================
-// AUTHENTICATION REPOSITORY (FIREBASE AUTH + CLOUD FIRESTORE)
-// Memantau sesi real-time melalui FirebaseAuth.authStateChanges(), mengelola
-// registrasi & login Email/Kata Sandi, menyimpan profil ke users/{uid}, serta
-// mencatat perangkat aktif ke users/{uid}/devices/{deviceId}.
+// AUTHENTICATION REPOSITORY (FIREBASE AUTH + VERIFIKASI EMAIL + GOOGLE SIGN-IN)
+// Memantau sesi real-time melalui FirebaseAuth.authStateChanges(), menegakkan
+// verifikasi email wajib sebelum mengakses Cloud Firestore, mendukung masuk
+// dengan Google (OAuth 2.0), dan mencatat perangkat ke users/{uid}/devices.
 // ============================================================================
+
+sealed class AuthSessionSnapshot {
+  const AuthSessionSnapshot();
+}
+
+final class AuthSessionSignedOut extends AuthSessionSnapshot {
+  const AuthSessionSignedOut();
+}
+
+final class AuthSessionNeedsVerification extends AuthSessionSnapshot {
+  final String uid;
+  final String email;
+  final String fullName;
+
+  const AuthSessionNeedsVerification({
+    required this.uid,
+    required this.email,
+    required this.fullName,
+  });
+}
+
+final class AuthSessionVerified extends AuthSessionSnapshot {
+  final AppUser user;
+  const AuthSessionVerified(this.user);
+}
 
 class AuthRepository {
   static const String _onboardingPrefKey = 'patungin_has_seen_onboarding';
@@ -25,8 +50,7 @@ class AuthRepository {
   bool _hasSeenOnboarding = false;
 
   // Menjaga nama lengkap saat proses registrasi sedang berjalan agar listener
-  // authStateChanges tidak sempat menulis fallback prefix email sebelum
-  // updateDisplayName() & Firestore set() selesai (mencegah race condition).
+  // authStateChanges tidak memakai fallback prefix email sebelum updateDisplayName selesai.
   String? _pendingRegistrationName;
 
   AuthRepository({
@@ -57,24 +81,29 @@ class AuthRepository {
     } catch (_) {}
   }
 
-  /// Stream real-time perubahan sesi autentikasi dari FirebaseAuth (FR-01)
-  Stream<AppUser?> get authStateChanges {
+  /// Stream real-time perubahan sesi autentikasi (dengan Email Verification Gate)
+  Stream<AuthSessionSnapshot> get authSessionChanges {
     return _auth.authStateChanges().asyncMap((firebaseUser) async {
       if (firebaseUser == null) {
         _currentUser = null;
         _activeFcmToken = 'fcm_token_unregistered';
-        return null;
+        return const AuthSessionSignedOut();
+      }
+
+      if (!firebaseUser.emailVerified) {
+        _currentUser = null;
+        return _buildUnverifiedSnapshot(firebaseUser);
       }
 
       final profile = await _fetchOrCreateUserProfile(firebaseUser);
       await _registerDeviceToken(profile.uid);
       _currentUser = profile;
-      return profile;
+      return AuthSessionVerified(profile);
     });
   }
 
   /// Masuk dengan Email & Kata Sandi via FirebaseAuth
-  Future<AppUser> signInWithEmailAndPassword({
+  Future<AuthSessionSnapshot> signInWithEmailAndPassword({
     required String email,
     required String password,
   }) async {
@@ -89,10 +118,19 @@ class AuthRepository {
         throw AppAuthException.fromFirebaseCode('user-not-found');
       }
 
-      final profile = await _fetchOrCreateUserProfile(fbUser);
+      await fbUser.reload();
+      final refreshed = _auth.currentUser ?? fbUser;
+
+      if (!refreshed.emailVerified) {
+        _currentUser = null;
+        return _buildUnverifiedSnapshot(refreshed);
+      }
+
+      await refreshed.getIdToken(true);
+      final profile = await _fetchOrCreateUserProfile(refreshed);
       await _registerDeviceToken(profile.uid);
       _currentUser = profile;
-      return profile;
+      return AuthSessionVerified(profile);
     } on FirebaseAuthException catch (e) {
       throw AppAuthException.fromFirebaseCode(e.code);
     } on FirebaseException catch (e) {
@@ -100,8 +138,39 @@ class AuthRepository {
     }
   }
 
-  /// Registrasi Akun Baru via FirebaseAuth + simpan profil ke Firestore `users/{uid}`
-  Future<AppUser> registerWithEmailAndPassword({
+  /// Masuk / Daftar otomatis dengan Akun Google (OAuth 2.0 — email terverifikasi)
+  Future<AuthSessionSnapshot> signInWithGoogle() async {
+    try {
+      final provider = GoogleAuthProvider()
+        ..addScope('email')
+        ..setCustomParameters({'prompt': 'select_account'});
+
+      final UserCredential credential = kIsWeb
+          ? await _auth.signInWithPopup(provider)
+          : await _auth.signInWithProvider(provider);
+
+      final fbUser = credential.user;
+      if (fbUser == null) {
+        throw AppAuthException.fromFirebaseCode('popup-closed-by-user');
+      }
+
+      await fbUser.getIdToken(true);
+      await markOnboardingComplete();
+      final profile = await _fetchOrCreateUserProfile(fbUser);
+      await _registerDeviceToken(profile.uid);
+      _currentUser = profile;
+      return AuthSessionVerified(profile);
+    } on FirebaseAuthException catch (e) {
+      throw AppAuthException.fromFirebaseCode(e.code);
+    } on FirebaseException catch (e) {
+      throw AppAuthException.fromFirebaseCode(e.code);
+    }
+  }
+
+  /// Registrasi Akun Baru via FirebaseAuth + kirim tautan verifikasi email wajib.
+  /// Profil Firestore `users/{uid}` baru dibuat setelah email terverifikasi agar
+  /// konsisten dengan `firestore.rules` (`email_verified == true`).
+  Future<AuthSessionSnapshot> registerWithEmailAndPassword({
     required String fullName,
     required String email,
     required String password,
@@ -121,30 +190,60 @@ class AuthRepository {
       }
 
       await fbUser.updateDisplayName(trimmedName);
-
-      final newUser = AppUser(
-        uid: fbUser.uid,
-        fullName: trimmedName,
-        email: normalizedEmail,
-        photoUrl: fbUser.photoURL ?? '',
-        createdAt: DateTime.now(),
-      );
-
-      await _firestore
-          .collection('users')
-          .doc(newUser.uid)
-          .set(newUser.toMap(), SetOptions(merge: true));
-
-      await _registerDeviceToken(newUser.uid);
+      await fbUser.sendEmailVerification();
       await markOnboardingComplete();
-      _currentUser = newUser;
-      return newUser;
+
+      _currentUser = null;
+      return AuthSessionNeedsVerification(
+        uid: fbUser.uid,
+        email: normalizedEmail,
+        fullName: trimmedName,
+      );
     } on FirebaseAuthException catch (e) {
       throw AppAuthException.fromFirebaseCode(e.code);
     } on FirebaseException catch (e) {
       throw AppAuthException.fromFirebaseCode(e.code);
     } finally {
       _pendingRegistrationName = null;
+    }
+  }
+
+  /// Muat ulang status verifikasi email dari Firebase Auth.
+  /// Jika sudah terverifikasi, paksa refresh JWT (`getIdToken(true)`) agar
+  /// Cloud Firestore Rules langsung mengakui `email_verified == true`.
+  Future<AppUser?> reloadAndCheckEmailVerified() async {
+    final fbUser = _auth.currentUser;
+    if (fbUser == null) return null;
+
+    try {
+      await fbUser.reload();
+      final refreshed = _auth.currentUser;
+      if (refreshed == null || !refreshed.emailVerified) {
+        return null;
+      }
+
+      await refreshed.getIdToken(true);
+      final profile = await _fetchOrCreateUserProfile(refreshed);
+      await _registerDeviceToken(profile.uid);
+      _currentUser = profile;
+      return profile;
+    } on FirebaseAuthException catch (e) {
+      throw AppAuthException.fromFirebaseCode(e.code);
+    } on FirebaseException catch (e) {
+      throw AppAuthException.fromFirebaseCode(e.code);
+    }
+  }
+
+  /// Kirim ulang tautan verifikasi email ke pengguna yang sedang menunggu verifikasi
+  Future<void> resendVerificationEmail() async {
+    final fbUser = _auth.currentUser;
+    if (fbUser == null) {
+      throw AppAuthException.fromFirebaseCode('user-not-found');
+    }
+    try {
+      await fbUser.sendEmailVerification();
+    } on FirebaseAuthException catch (e) {
+      throw AppAuthException.fromFirebaseCode(e.code);
     }
   }
 
@@ -157,19 +256,23 @@ class AuthRepository {
     }
   }
 
+  AuthSessionNeedsVerification _buildUnverifiedSnapshot(User fbUser) {
+    final pendingName = _pendingRegistrationName;
+    final resolvedName = (pendingName != null && pendingName.isNotEmpty)
+        ? pendingName
+        : ((fbUser.displayName ?? '').trim().isNotEmpty
+            ? fbUser.displayName!.trim()
+            : (fbUser.email ?? 'Pengguna').split('@').first);
+
+    return AuthSessionNeedsVerification(
+      uid: fbUser.uid,
+      email: (fbUser.email ?? '').toLowerCase(),
+      fullName: resolvedName,
+    );
+  }
+
   /// Ambil profil pengguna dari koleksi `users/{uid}` atau buat jika belum ada
   Future<AppUser> _fetchOrCreateUserProfile(User fbUser) async {
-    final pendingName = _pendingRegistrationName;
-    if (pendingName != null && pendingName.isNotEmpty) {
-      return AppUser(
-        uid: fbUser.uid,
-        fullName: pendingName,
-        email: (fbUser.email ?? '').toLowerCase(),
-        photoUrl: fbUser.photoURL ?? '',
-        createdAt: fbUser.metadata.creationTime ?? DateTime.now(),
-      );
-    }
-
     final docRef = _firestore.collection('users').doc(fbUser.uid);
     try {
       final snapshot = await docRef.get();
@@ -180,9 +283,12 @@ class AuthRepository {
       // Fallback jika Firestore sedang tidak dapat dijangkau sesaat
     }
 
-    final fallbackName = (fbUser.displayName ?? '').trim().isNotEmpty
-        ? fbUser.displayName!.trim()
-        : (fbUser.email ?? 'Pengguna').split('@').first;
+    final pendingName = _pendingRegistrationName;
+    final fallbackName = (pendingName != null && pendingName.isNotEmpty)
+        ? pendingName
+        : ((fbUser.displayName ?? '').trim().isNotEmpty
+            ? fbUser.displayName!.trim()
+            : (fbUser.email ?? 'Pengguna').split('@').first);
 
     final user = AppUser(
       uid: fbUser.uid,

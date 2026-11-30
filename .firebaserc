@@ -1,5 +1,6 @@
 {
   "projects": {
-    "default": "demo-bagitigakan"
+    "default": "bagitigakan",
+    "emulator": "demo-bagitigakan"
   }
 }

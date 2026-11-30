@@ -39,6 +39,8 @@ class _SplashScreenState extends State<SplashScreen> {
     switch (state) {
       case AuthAuthenticated():
         context.go('/home');
+      case AuthEmailUnverified():
+        context.go('/verify-email');
       case AuthUnauthenticated(:final showOnboardingFirst):
         context.go(showOnboardingFirst ? '/onboarding' : '/login');
       default:

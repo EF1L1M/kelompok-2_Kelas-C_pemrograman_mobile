@@ -5,6 +5,7 @@ import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/onboarding_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
 import '../../features/auth/presentation/splash_screen.dart';
+import '../../features/auth/presentation/verify_email_screen.dart';
 import '../../features/groups/presentation/group_detail_screen.dart';
 import '../../features/groups/presentation/home_screen.dart';
 import '../../features/settlement/presentation/bill_detail_screen.dart';
@@ -13,10 +14,11 @@ import '../../features/settlement/presentation/notification_center_screen.dart';
 import '../../features/split_bill/presentation/create_bill_screen.dart';
 
 // ============================================================================
-// GO_ROUTER & RBAC AUTH GUARD (BAB 2.5, FR-01, FR-02, UFD-1, BAB 6 ANGGOTA 1)
+// GO_ROUTER & RBAC AUTH GUARD + EMAIL VERIFICATION GATE
 // Menegakkan otorisasi lapis ke-1 pada sisi Flutter:
-// Unauthenticated User hanya dapat mengakses /splash, /onboarding, /login, /register.
-// Seluruh route lain dicegah oleh Auth Guard redirect.
+// 1. Unauthenticated User hanya dapat mengakses /splash, /onboarding, /login, /register.
+// 2. Unverified Email User ditahan pada /verify-email hingga memverifikasi email.
+// 3. Verified Authenticated User bebas mengakses /home dan seluruh fitur grup.
 // ============================================================================
 
 class AppRouter {
@@ -40,6 +42,12 @@ class AppRouter {
           return null;
         }
 
+        // Email Verification Gate: akun belum terverifikasi wajib berada di /verify-email
+        if (authState is AuthEmailUnverified) {
+          if (location == '/splash') return null;
+          return location == '/verify-email' ? null : '/verify-email';
+        }
+
         final bool isAuthenticated = authState is AuthAuthenticated;
 
         // Auth Guard (Tabel 2.5 & FR-01): Pengguna belum login ditolak membuka route privat
@@ -47,9 +55,11 @@ class AppRouter {
           return '/login';
         }
 
-        // Jika sudah login tetapi berada di halaman login/register, arahkan ke /home
+        // Jika sudah login & terverifikasi tetapi berada di halaman auth, arahkan ke /home
         if (isAuthenticated &&
-            (location == '/login' || location == '/register')) {
+            (location == '/login' ||
+                location == '/register' ||
+                location == '/verify-email')) {
           return '/home';
         }
 
@@ -71,6 +81,10 @@ class AppRouter {
         GoRoute(
           path: '/register',
           builder: (context, state) => const RegisterScreen(),
+        ),
+        GoRoute(
+          path: '/verify-email',
+          builder: (context, state) => const VerifyEmailScreen(),
         ),
         GoRoute(
           path: '/home',

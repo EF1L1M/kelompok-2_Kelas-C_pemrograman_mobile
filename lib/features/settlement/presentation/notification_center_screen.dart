@@ -23,7 +23,7 @@ class NotificationCenterScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppTheme.warmCream,
       appBar: AppBar(
-        title: const Text('Kabar Patungan'),
+        title: const Text('Notifikasi'),
         actions: [
           TextButton.icon(
             onPressed: () => repo.markAllNotificationsAsRead(currentUser.uid),
@@ -56,7 +56,7 @@ class NotificationCenterScreen extends StatelessWidget {
                     ),
                     SizedBox(height: 16),
                     Text(
-                      'Masih Sepi di Sini',
+                      'Belum Ada Notifikasi',
                       style: TextStyle(
                         fontWeight: FontWeight.w900,
                         fontSize: 18,
@@ -65,7 +65,7 @@ class NotificationCenterScreen extends StatelessWidget {
                     ),
                     SizedBox(height: 6),
                     Text(
-                      'Kabar tagihan baru, pengingat ramah dari teman, dan konfirmasi lunas akan muncul di lini masa ini.',
+                      'Info tagihan baru, pengingat ramah dari teman, dan konfirmasi lunas bakal muncul di halaman ini.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13.5,

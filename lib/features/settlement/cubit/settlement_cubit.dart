@@ -80,7 +80,7 @@ class SettlementCubit extends Cubit<SettlementViewState> {
       emit(
         state.copyWith(
           actionMessage:
-              'Konfirmasi pembayaran berhasil dikirim dan menunggu verifikasi pembuat tagihan.',
+              'Konfirmasi bayar terkirim! Tinggal tunggu dicek sama yang bayar dulu.',
         ),
       );
     } on AppAuthException catch (e) {
@@ -107,8 +107,8 @@ class SettlementCubit extends Cubit<SettlementViewState> {
       emit(
         state.copyWith(
           actionMessage: isApproved
-              ? 'Pembayaran berhasil diverifikasi lunas!'
-              : 'Konfirmasi pembayaran ditolak. Notifikasi telah dikirim ke anggota terkait.',
+              ? 'Sip, pembayaran sudah ditandai lunas!'
+              : 'Pembayaran ditolak. Temanmu sudah diberi tahu lewat notifikasi.',
         ),
       );
     } on AppAuthException catch (e) {
@@ -131,7 +131,7 @@ class SettlementCubit extends Cubit<SettlementViewState> {
       emit(
         state.copyWith(
           actionMessage:
-              'Status pembayaran direset. Silakan kirim konfirmasi ulang setelah melakukan pembayaran.',
+              'Status dikembalikan ke belum bayar. Kamu bisa konfirmasi lagi setelah transfer.',
         ),
       );
     } on AppAuthException catch (e) {
@@ -155,7 +155,7 @@ class SettlementCubit extends Cubit<SettlementViewState> {
       );
       emit(
         state.copyWith(
-          actionMessage: 'Pengingat pembayaran berhasil dikirim ke peserta.',
+          actionMessage: 'Pengingat ramah sudah dikirim ke temanmu!',
         ),
       );
     } on AppAuthException catch (e) {
