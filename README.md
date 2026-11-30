@@ -17,7 +17,10 @@ Aplikasi **BagiTigaKan** untuk pengelolaan grup patungan, ekstraksi struk otomat
 2. **Manajemen Grup & Kode Undangan Unik**
    - Pembuatan grup patungan baru dengan transaksi atomik *invite code* unik 6 karakter, gabung grup via kode, tambah anggota melalui email terdaftar, pencarian grup, dan pengelolaan anggota grup secara *real-time*.
 3. **Pindai Struk Otomatis (Smart OCR) & Konversi Kurs**
-   - Ekstraksi rincian item dan pajak dari struk belanja di *background isolate* (`Isolate.run`) serta konversi mata uang asing (`USD`, `SGD`, `EUR`, `JPY`, `MYR`) ke `IDR` melalui **Frankfurter API v2**.
+   - Foto struk dari **kamera atau galeri** (`image_picker`), pra-proses gambar (orientasi EXIF, resize, grayscale, JPEG) di *background isolate* (`Isolate.run`), lalu OCR **on-device**: **Google ML Kit Text Recognition** di Android dan **Tesseract.js** di Web/Chrome.
+   - Parser teks struk (`lib/core/ocr/receipt_text_parser.dart`) mengenali nama toko, item (nama, qty, harga satuan, termasuk format `2 x 62.000`, `x2`, `3 @ 5.000`, dan item dua baris), pajak (PB1/PPN/Tax), service, diskon, serta mengabaikan baris total, tunai, kembalian, dan PPN "sudah termasuk". Bila subtotal hasil baca berbeda dari subtotal tercetak, aplikasi memberi peringatan agar item dicek ulang.
+   - **Contoh Struk (Demo)** tetap tersedia dan diberi label "Contoh" untuk presentasi tanpa struk fisik.
+   - Konversi mata uang asing (`USD`, `SGD`, `EUR`, `JPY`, `MYR`) ke `IDR` melalui **Frankfurter API v2**.
 4. **Pembagian Tagihan Proporsional Tanpa Selisih**
    - Penandaan anggota per item pesanan dengan kalkulasi pajak restoran (PB1), biaya layanan, dan diskon secara proporsional otomatis (selisih pembulatan Rp 0).
 5. **Pelacakan Pelunasan Real-Time & Pengingat Pembayaran**
@@ -53,6 +56,12 @@ flutter run -d android
 # Untuk HP Android fisik (ganti IP dengan IP Wi-Fi komputer Anda)
 flutter run --dart-define=FIREBASE_EMULATOR_HOST=192.168.1.10
 ```
+
+#### Catatan Pindai Struk (OCR)
+- **Android:** OCR berjalan offline di perangkat (ML Kit, model Latin). Minimal Android 7.0 (API 24).
+- **Web/Chrome:** Tesseract.js dimuat dari CDN jsDelivr (lihat `web/index.html`), jadi **butuh internet**. Pindai pertama lebih lama karena data bahasa diunduh dulu.
+- Tips: foto lurus dari atas, cahaya cukup, seluruh struk masuk bingkai. Hasil baca selalu bisa dikoreksi sebelum tagihan disimpan.
+- Uji parser: `flutter test test/receipt_text_parser_test.dart`
 
 #### 3. Beralih ke Firebase Cloud Produksi (Tahap Lanjutan)
 Saat siap menggunakan project Firebase Cloud asli:
