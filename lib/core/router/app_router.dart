@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import '../../features/auth/cubit/auth_cubit.dart';
 import '../../features/auth/cubit/auth_state.dart';
+import '../../features/auth/presentation/auth_action_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/onboarding_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
@@ -8,17 +9,14 @@ import '../../features/auth/presentation/splash_screen.dart';
 import '../../features/auth/presentation/verify_email_screen.dart';
 import '../../features/groups/presentation/group_detail_screen.dart';
 import '../../features/groups/presentation/home_screen.dart';
+import '../../features/groups/presentation/join_group_link_screen.dart';
 import '../../features/settlement/presentation/bill_detail_screen.dart';
 import '../../features/settlement/presentation/code_showcase_screen.dart';
 import '../../features/settlement/presentation/notification_center_screen.dart';
 import '../../features/split_bill/presentation/create_bill_screen.dart';
 
 // ============================================================================
-// GO_ROUTER & RBAC AUTH GUARD + EMAIL VERIFICATION GATE
-// Menegakkan otorisasi lapis ke-1 pada sisi Flutter:
-// 1. Unauthenticated User hanya dapat mengakses /splash, /onboarding, /login, /register.
-// 2. Unverified Email User ditahan pada /verify-email hingga memverifikasi email.
-// 3. Verified Authenticated User bebas mengakses /home dan seluruh fitur grup.
+// GO_ROUTER & RBAC AUTH GUARD + EMAIL VERIFICATION GATE + DEEP LINK /join
 // ============================================================================
 
 class AppRouter {
@@ -28,6 +26,7 @@ class AppRouter {
       '/onboarding',
       '/login',
       '/register',
+      '/auth-action',
     };
 
     return GoRouter(
@@ -36,6 +35,22 @@ class AppRouter {
       redirect: (context, state) {
         final authState = authCubit.state;
         final String location = state.matchedLocation;
+
+        // Halaman /auth-action selalu terbuka (verifikasi email & reset kata sandi)
+        if (location == '/auth-action') {
+          return null;
+        }
+
+        // Tangkap kode undangan jika user membuka /join/:code sebelum login/verifikasi
+        if (location.startsWith('/join/')) {
+          final inviteCode = state.pathParameters['inviteCode'];
+          if (authState is! AuthAuthenticated &&
+              inviteCode != null &&
+              inviteCode.isNotEmpty) {
+            authCubit.setPendingInviteCode(inviteCode);
+          }
+        }
+
         final bool isPublicRoute = publicRoutes.contains(location);
 
         if (authState is AuthInitial || authState is AuthLoading) {
@@ -55,11 +70,15 @@ class AppRouter {
           return '/login';
         }
 
-        // Jika sudah login & terverifikasi tetapi berada di halaman auth, arahkan ke /home
+        // Jika sudah login & terverifikasi, cek apakah ada tautan undangan tertunda
         if (isAuthenticated &&
             (location == '/login' ||
                 location == '/register' ||
                 location == '/verify-email')) {
+          final pendingCode = authCubit.consumePendingInviteCode();
+          if (pendingCode != null) {
+            return '/join/$pendingCode';
+          }
           return '/home';
         }
 
@@ -85,6 +104,19 @@ class AppRouter {
         GoRoute(
           path: '/verify-email',
           builder: (context, state) => const VerifyEmailScreen(),
+        ),
+        GoRoute(
+          path: '/auth-action',
+          builder: (context, state) => AuthActionScreen(
+            mode: state.uri.queryParameters['mode'] ?? '',
+            oobCode: state.uri.queryParameters['oobCode'] ?? '',
+          ),
+        ),
+        GoRoute(
+          path: '/join/:inviteCode',
+          builder: (context, state) => JoinGroupLinkScreen(
+            inviteCode: state.pathParameters['inviteCode'] ?? '',
+          ),
         ),
         GoRoute(
           path: '/home',

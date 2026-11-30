@@ -190,7 +190,7 @@ class AuthRepository {
       }
 
       await fbUser.updateDisplayName(trimmedName);
-      await fbUser.sendEmailVerification();
+      await fbUser.sendEmailVerification(_verifyEmailActionSettings);
       await markOnboardingComplete();
 
       _currentUser = null;
@@ -234,6 +234,23 @@ class AuthRepository {
     }
   }
 
+  /// Pengaturan redirect (continueUrl) setelah user klik tautan verifikasi / reset
+  ActionCodeSettings? get _verifyEmailActionSettings =>
+      FirebaseAppConfig.useEmulator
+          ? null
+          : ActionCodeSettings(
+              url: 'https://bagitigakan.web.app/home',
+              handleCodeInApp: false,
+            );
+
+  ActionCodeSettings? get _resetPasswordActionSettings =>
+      FirebaseAppConfig.useEmulator
+          ? null
+          : ActionCodeSettings(
+              url: 'https://bagitigakan.web.app/login',
+              handleCodeInApp: false,
+            );
+
   /// Kirim ulang tautan verifikasi email ke pengguna yang sedang menunggu verifikasi
   Future<void> resendVerificationEmail() async {
     final fbUser = _auth.currentUser;
@@ -241,7 +258,7 @@ class AuthRepository {
       throw AppAuthException.fromFirebaseCode('user-not-found');
     }
     try {
-      await fbUser.sendEmailVerification();
+      await fbUser.sendEmailVerification(_verifyEmailActionSettings);
     } on FirebaseAuthException catch (e) {
       throw AppAuthException.fromFirebaseCode(e.code);
     }
@@ -250,8 +267,101 @@ class AuthRepository {
   /// Kirim email reset kata sandi via FirebaseAuth
   Future<void> sendPasswordResetEmail(String email) async {
     try {
-      await _auth.sendPasswordResetEmail(email: email.trim().toLowerCase());
+      await _auth.sendPasswordResetEmail(
+        email: email.trim().toLowerCase(),
+        actionCodeSettings: _resetPasswordActionSettings,
+      );
     } on FirebaseAuthException catch (e) {
+      throw AppAuthException.fromFirebaseCode(e.code);
+    }
+  }
+
+  /// Terapkan kode verifikasi email (oobCode) dari halaman kustom `/auth-action`
+  Future<void> applyEmailVerificationCode(String oobCode) async {
+    try {
+      await _auth.applyActionCode(oobCode);
+      final fbUser = _auth.currentUser;
+      if (fbUser != null) {
+        await fbUser.reload();
+        final refreshed = _auth.currentUser;
+        if (refreshed != null && refreshed.emailVerified) {
+          await refreshed.getIdToken(true);
+          final profile = await _fetchOrCreateUserProfile(refreshed);
+          await _registerDeviceToken(profile.uid);
+          _currentUser = profile;
+        }
+      }
+    } on FirebaseAuthException catch (e) {
+      throw AppAuthException.fromFirebaseCode(e.code);
+    }
+  }
+
+  /// Verifikasi kode reset kata sandi (oobCode) dan kembalikan email akun terkait
+  Future<String> verifyPasswordResetCode(String oobCode) async {
+    try {
+      return await _auth.verifyPasswordResetCode(oobCode);
+    } on FirebaseAuthException catch (e) {
+      throw AppAuthException.fromFirebaseCode(e.code);
+    }
+  }
+
+  /// Simpan kata sandi baru menggunakan oobCode dari tautan reset kata sandi
+  Future<void> confirmPasswordReset({
+    required String oobCode,
+    required String newPassword,
+  }) async {
+    try {
+      await _auth.confirmPasswordReset(
+        code: oobCode,
+        newPassword: newPassword,
+      );
+    } on FirebaseAuthException catch (e) {
+      throw AppAuthException.fromFirebaseCode(e.code);
+    }
+  }
+
+  /// Perbarui nama lengkap & informasi tujuan transfer (rekening / e-wallet / QRIS)
+  Future<AppUser> updateUserProfile({
+    required String fullName,
+    required String paymentInfo,
+  }) async {
+    final fbUser = _auth.currentUser;
+    if (fbUser == null) {
+      throw AppAuthException.fromFirebaseCode('user-not-found');
+    }
+
+    final trimmedName = fullName.trim();
+    final trimmedPayment = paymentInfo.trim();
+
+    try {
+      await fbUser.updateDisplayName(trimmedName);
+      await _firestore.collection('users').doc(fbUser.uid).set(
+        {
+          'full_name': trimmedName,
+          'payment_info': trimmedPayment,
+        },
+        SetOptions(merge: true),
+      );
+
+      final updated = (_currentUser ??
+              AppUser(
+                uid: fbUser.uid,
+                fullName: trimmedName,
+                email: (fbUser.email ?? '').toLowerCase(),
+                photoUrl: fbUser.photoURL ?? '',
+                paymentInfo: trimmedPayment,
+                createdAt: fbUser.metadata.creationTime ?? DateTime.now(),
+              ))
+          .copyWith(
+        fullName: trimmedName,
+        paymentInfo: trimmedPayment,
+      );
+
+      _currentUser = updated;
+      return updated;
+    } on FirebaseAuthException catch (e) {
+      throw AppAuthException.fromFirebaseCode(e.code);
+    } on FirebaseException catch (e) {
       throw AppAuthException.fromFirebaseCode(e.code);
     }
   }

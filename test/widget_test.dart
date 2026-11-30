@@ -475,5 +475,41 @@ void main() {
         expect(find.textContaining('Anggota 1'), findsOneWidget);
       },
     );
+
+    test(
+      'Serialisasi AppUser.paymentInfo & BillParticipantModel.paymentMethod tersimpan utuh',
+      () {
+        final user = AppUser(
+          uid: 'u_rek',
+          fullName: 'Andi Pratama',
+          email: 'andi@gmail.com',
+          photoUrl: '',
+          paymentInfo: 'BCA 1234567890 a.n. Andi',
+          createdAt: now,
+        );
+        final roundTripUser = AppUser.fromMap(user.toMap(), docId: user.uid);
+        expect(roundTripUser.paymentInfo, 'BCA 1234567890 a.n. Andi');
+        expect(
+          roundTripUser.copyWith(paymentInfo: 'GoPay 08123456789').paymentInfo,
+          'GoPay 08123456789',
+        );
+
+        const part = BillParticipantModel(
+          participantId: 'p_qris',
+          billId: 'b1',
+          debtorUid: 'u_budi',
+          itemsSubtotalIdr: 45000,
+          taxShareIdr: 4500,
+          serviceShareIdr: 0,
+          discountShareIdr: 0,
+          totalDueIdr: 49500,
+          paymentStatus: PaymentStatus.pending,
+          paymentMethod: 'QRIS',
+        );
+        final roundTripPart = BillParticipantModel.fromMap(part.toMap());
+        expect(roundTripPart.paymentMethod, 'QRIS');
+        expect(roundTripPart.paymentStatus, PaymentStatus.pending);
+      },
+    );
   });
 }

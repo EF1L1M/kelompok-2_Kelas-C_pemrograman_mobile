@@ -24,7 +24,7 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    Future<void>.delayed(const Duration(milliseconds: 850), () {
+    Future<void>.delayed(const Duration(milliseconds: 450), () {
       if (!mounted) return;
       _minDelayElapsed = true;
       _tryNavigate(context.read<AuthCubit>().state);
@@ -38,7 +38,8 @@ class _SplashScreenState extends State<SplashScreen> {
     _hasNavigated = true;
     switch (state) {
       case AuthAuthenticated():
-        context.go('/home');
+        final pendingCode = context.read<AuthCubit>().consumePendingInviteCode();
+        context.go(pendingCode != null ? '/join/$pendingCode' : '/home');
       case AuthEmailUnverified():
         context.go('/verify-email');
       case AuthUnauthenticated(:final showOnboardingFirst):

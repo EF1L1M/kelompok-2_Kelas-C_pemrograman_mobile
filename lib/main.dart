@@ -4,6 +4,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'core/firebase/firebase_config.dart';
 import 'core/router/app_router.dart';
+import 'core/router/url_strategy_stub.dart'
+    if (dart.library.js_interop) 'core/router/url_strategy_web.dart';
 import 'core/services/notification_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/cubit/auth_cubit.dart';
@@ -23,8 +25,9 @@ import 'repositories/open_source_api_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  configureAppUrlStrategy();
 
-  // 1. Inisialisasi Firebase & sambungkan ke Local Emulator Suite (tahap awal)
+  // 1. Inisialisasi Firebase & sambungkan ke Cloud / Local Emulator Suite
   await FirebaseAppConfig.initialize();
 
   // 2. Inisialisasi Push Notifications (Foreground, Background, Terminated)

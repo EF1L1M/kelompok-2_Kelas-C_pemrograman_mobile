@@ -33,6 +33,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
   final TextEditingController _serviceCtrl = TextEditingController();
   final TextEditingController _discountCtrl = TextEditingController();
   bool _isSubmitting = false;
+  String? _initError;
   String? _lastSyncedCurrency;
   String? _lastSyncedOcrBadge;
 
@@ -53,7 +54,14 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
       settlementRepository: context.read<BillSettlementRepository>(),
     );
 
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadInitialData());
+  }
+
+  Future<void> _loadInitialData() async {
+    if (mounted && _initError != null) {
+      setState(() => _initError = null);
+    }
+    try {
       final currentUser = context.read<AuthCubit>().currentUser;
       if (currentUser == null) return;
 
@@ -74,6 +82,9 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
               billId: widget.editBillId!,
             )
             .first;
+        if (existing == null) {
+          throw Exception('Tagihan tidak ditemukan atau sudah dihapus.');
+        }
       }
 
       if (!mounted) return;
@@ -82,7 +93,13 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
         existingBill: existing,
       );
       _syncControllersFromState(_splitCubit.state);
-    });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _initError =
+            'Gagal memuat data grup atau tagihan. Periksa koneksimu lalu coba lagi.';
+      });
+    }
   }
 
   void _syncControllersFromState(BillState state) {
@@ -141,13 +158,55 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
           return Scaffold(
             backgroundColor: AppTheme.warmCream,
             appBar: AppBar(
+              leading: IconButton(
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () => context.canPop()
+                    ? context.pop()
+                    : context.go('/groups/${widget.groupId}'),
+              ),
               title: Text(
                 widget.editBillId != null
                     ? 'Ubah Rincian Struk'
                     : 'Catat & Bagi Struk',
               ),
             ),
-            body: switch (state) {
+            body: _initError != null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(28),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const OrganicPebbleBadge(
+                            size: 78,
+                            color: AppTheme.apricotWash,
+                            child: Icon(
+                              Icons.error_outline_rounded,
+                              size: 36,
+                              color: AppTheme.statusRejected,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            _initError!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14.5,
+                              color: AppTheme.darkSlate,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          ElevatedButton.icon(
+                            onPressed: _loadInitialData,
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text('Coba Lagi'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : switch (state) {
               BillInitial() => const Center(child: CircularProgressIndicator()),
               BillLoading(:final loadingStep) => Center(
                   child: Padding(
@@ -201,9 +260,14 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
     BillLoaded state,
     String creatorUid,
   ) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 10, 18, 100),
-      children: [
+    final bool hasTitle = state.title.trim().isNotEmpty;
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 100),
+          children: [
         // 1. Pita Organik Pindai Struk (Smart OCR)
         _buildOcrRibbon(context, state),
         const SizedBox(height: 24),
@@ -232,7 +296,8 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
         SizedBox(
           width: double.infinity,
           child: ElevatedButton.icon(
-            onPressed: (state.allItemsAssigned &&
+            onPressed: (hasTitle &&
+                    state.allItemsAssigned &&
                     state.grandTotalIdr > 0 &&
                     !_isSubmitting)
                 ? () async {
@@ -284,17 +349,21 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
             label: Text(
               _isSubmitting
                   ? 'Menyimpan Tagihan...'
-                  : state.items.isEmpty
-                      ? 'Tambahkan Menu Pesanan Terlebih Dahulu'
-                      : !state.allItemsAssigned
-                          ? 'Pilih Anggota di Setiap Item Dulu'
-                          : state.grandTotalIdr <= 0
-                              ? 'Total Tagihan Harus Lebih dari Rp 0'
-                              : 'Simpan & Bagikan (${state.grandTotalIdr.toRupiah()})',
+                  : !hasTitle
+                      ? 'Isi Nama Tempat / Acara Dulu'
+                      : state.items.isEmpty
+                          ? 'Tambahkan Menu Pesanan Terlebih Dahulu'
+                          : !state.allItemsAssigned
+                              ? 'Pilih Anggota di Setiap Item Dulu'
+                              : state.grandTotalIdr <= 0
+                                  ? 'Total Tagihan Harus Lebih dari Rp 0'
+                                  : 'Simpan & Bagikan (${state.grandTotalIdr.toRupiah()})',
             ),
           ),
         ),
       ],
+    ),
+      ),
     );
   }
 
@@ -394,57 +463,24 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                 ),
               ],
               const SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.warmCream,
-                      foregroundColor: AppTheme.deepForest,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
-                      ),
-                    ),
-                    onPressed: () => _pickImageAndRunOcr(context),
-                    icon: const Icon(Icons.camera_alt_rounded, size: 17),
-                    label: const Text(
-                      'Pilih Contoh Struk',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.warmCream,
+                  foregroundColor: AppTheme.deepForest,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
                   ),
-                  ...ReceiptPresetType.values.map(
-                    (preset) => ActionChip(
-                      backgroundColor:
-                          AppTheme.warmCream.withValues(alpha: 0.14),
-                      side: BorderSide(
-                        color: AppTheme.warmCream.withValues(alpha: 0.28),
-                      ),
-                      shape: const StadiumBorder(),
-                      label: Text(
-                        preset.label,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.warmCream,
-                        ),
-                      ),
-                      onPressed: () {
-                        final dummyBytes = Uint8List.fromList(
-                          List<int>.generate(95000, (i) => (i * 17) % 256),
-                        );
-                        _splitCubit.scanReceiptWithOcr(
-                          imageBytes: dummyBytes,
-                          preset: preset,
-                        );
-                      },
-                    ),
+                ),
+                onPressed: () => _pickImageAndRunOcr(context),
+                icon: const Icon(Icons.auto_awesome_rounded, size: 17),
+                label: const Text(
+                  'Pilih Contoh Struk',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
                   ),
-                ],
+                ),
               ),
             ],
           ),
@@ -719,7 +755,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Tambahkan menu manual atau gunakan Pindai Struk di atas untuk mengisi otomatis.',
+                  'Tambahkan menu manual atau klik "Pilih Contoh Struk" di atas untuk mengisi otomatis.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12.5, color: AppTheme.mutedInk),
                 ),
@@ -966,7 +1002,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
               shape: const StadiumBorder(),
               backgroundColor: AppTheme.warmSand,
               label: const Text(
-                'Reset 0',
+                'Nolkan',
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
               ),
               onPressed: () {
@@ -992,7 +1028,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                     const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(labelText: 'Pajak ($suffix)'),
                 onChanged: (v) => _splitCubit.updateHeaderAndCharges(
-                  taxOrigin: double.tryParse(v) ?? 0,
+                  taxOrigin: double.tryParse(v.trim().replaceAll(',', '.')) ?? 0,
                 ),
               ),
             ),
@@ -1004,7 +1040,8 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                     const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(labelText: 'Layanan ($suffix)'),
                 onChanged: (v) => _splitCubit.updateHeaderAndCharges(
-                  serviceOrigin: double.tryParse(v) ?? 0,
+                  serviceOrigin:
+                      double.tryParse(v.trim().replaceAll(',', '.')) ?? 0,
                 ),
               ),
             ),
@@ -1016,7 +1053,8 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                     const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(labelText: 'Diskon ($suffix)'),
                 onChanged: (v) => _splitCubit.updateHeaderAndCharges(
-                  discountOrigin: double.tryParse(v) ?? 0,
+                  discountOrigin:
+                      double.tryParse(v.trim().replaceAll(',', '.')) ?? 0,
                 ),
               ),
             ),
@@ -1039,9 +1077,9 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Expanded(
+              const Expanded(
                 child: Text(
                   'Pratinjau Pembagian',
                   style: TextStyle(
@@ -1051,11 +1089,18 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                   ),
                 ),
               ),
-              InkStampBadge(
-                text: 'Selisih Rp 0',
-                color: AppTheme.primaryEmerald,
-                angleRadians: -0.05,
-              ),
+              if (state.allItemsAssigned && state.grandTotalIdr > 0)
+                const InkStampBadge(
+                  text: 'Selisih Rp 0',
+                  color: AppTheme.primaryEmerald,
+                  angleRadians: -0.05,
+                )
+              else
+                const InkStampBadge(
+                  text: 'Belum Lengkap',
+                  color: AppTheme.honeyAmber,
+                  angleRadians: -0.05,
+                ),
             ],
           ),
           const SizedBox(height: 14),
@@ -1095,7 +1140,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                           ),
                         ),
                         Text(
-                          'Menu ${split.itemsSubtotalIdr.toRupiah()} · +Pjk ${split.taxShareIdr.toRupiah()} · +Lyn ${split.serviceShareIdr.toRupiah()} · -Dsk ${split.discountShareIdr.toRupiah()}',
+                          _formatSplitBreakdown(split),
                           style: const TextStyle(
                             fontSize: 11,
                             color: AppTheme.mutedInk,
@@ -1147,7 +1192,22 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
     );
   }
 
+  String _formatSplitBreakdown(ComputedParticipantSplit split) {
+    final parts = <String>['Menu ${split.itemsSubtotalIdr.toRupiah()}'];
+    if (split.taxShareIdr > 0) {
+      parts.add('+Pajak ${split.taxShareIdr.toRupiah()}');
+    }
+    if (split.serviceShareIdr > 0) {
+      parts.add('+Layanan ${split.serviceShareIdr.toRupiah()}');
+    }
+    if (split.discountShareIdr > 0) {
+      parts.add('-Diskon ${split.discountShareIdr.toRupiah()}');
+    }
+    return parts.join(' · ');
+  }
+
   void _showManualRateDialog(BuildContext context, BillLoaded state) {
+    final formKey = GlobalKey<FormState>();
     final ctrl = TextEditingController(
       text: state.exchangeRate.toStringAsFixed(0),
     );
@@ -1155,11 +1215,22 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Atur Kurs Manual (${state.currencyCode} ke IDR)'),
-        content: TextField(
-          controller: ctrl,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(
-            labelText: 'Harga 1 ${state.currencyCode} dalam Rupiah',
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            controller: ctrl,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: 'Harga 1 ${state.currencyCode} dalam Rupiah',
+            ),
+            validator: (v) {
+              final parsed =
+                  double.tryParse((v ?? '').trim().replaceAll(',', '.'));
+              if (parsed == null || parsed <= 0) {
+                return 'Masukkan nilai kurs lebih dari 0.';
+              }
+              return null;
+            },
           ),
         ),
         actions: [
@@ -1169,10 +1240,10 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
           ),
           ElevatedButton(
             onPressed: () {
-              final parsed = double.tryParse(ctrl.text);
-              if (parsed != null && parsed > 0) {
-                _splitCubit.updateManualExchangeRate(parsed);
-              }
+              if (!(formKey.currentState?.validate() ?? false)) return;
+              final parsed =
+                  double.parse(ctrl.text.trim().replaceAll(',', '.'));
+              _splitCubit.updateManualExchangeRate(parsed);
               Navigator.pop(ctx);
             },
             child: const Text('Simpan Kurs'),

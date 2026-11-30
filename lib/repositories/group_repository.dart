@@ -453,6 +453,64 @@ class GroupRepository {
     }
   }
 
+  /// Anggota biasa keluar sendiri dari grup (diblokir jika masih ada tagihan belum lunas)
+  Future<void> leaveGroup({
+    required String groupId,
+    required String userUid,
+  }) async {
+    try {
+      final role = await getUserRoleInGroup(groupId, userUid);
+      if (role == null) return;
+      if (role == GroupRole.admin) {
+        throw const AppAuthException(
+          code: 'admin-cannot-leave',
+          message:
+              'Admin Grup tidak bisa keluar sendiri. Kamu bisa menghapus grup jika semua tagihan sudah selesai.',
+        );
+      }
+
+      final openBillsSnap = await _groupsCol
+          .doc(groupId)
+          .collection('bills')
+          .where('status', isEqualTo: BillStatus.open.name)
+          .get();
+
+      for (final billDoc in openBillsSnap.docs) {
+        final bill = BillModel.fromMap(billDoc.data(), docId: billDoc.id);
+        final isCreatorWithUnpaidOthers = bill.creatorUid == userUid &&
+            bill.participantSummaries.values.any(
+              (p) =>
+                  p.debtorUid != userUid &&
+                  p.paymentStatus != PaymentStatus.paid,
+            );
+        final mySummary = bill.participantSummaries[userUid];
+        final hasUnpaidDebt =
+            mySummary != null && mySummary.paymentStatus != PaymentStatus.paid;
+
+        if (isCreatorWithUnpaidOthers || hasUnpaidDebt) {
+          throw AppAuthException(
+            code: 'member-has-unsettled-bills',
+            message:
+                'Kamu belum bisa keluar karena masih ada tagihan yang belum lunas di "${bill.title}".',
+          );
+        }
+      }
+
+      final batch = _firestore.batch();
+      batch.update(_groupsCol.doc(groupId), {
+        'member_uids': FieldValue.arrayRemove([userUid]),
+      });
+      batch.delete(
+        _groupsCol.doc(groupId).collection('members').doc(userUid),
+      );
+      await batch.commit();
+    } on AppAuthException {
+      rethrow;
+    } on FirebaseException catch (e) {
+      throw AppAuthException.fromFirebaseCode(e.code);
+    }
+  }
+
   /// Hapus Grup & Data Terkait (Hanya Group Admin - Tabel 2.5 & UFD-2)
   Future<void> deleteGroup({
     required String groupId,

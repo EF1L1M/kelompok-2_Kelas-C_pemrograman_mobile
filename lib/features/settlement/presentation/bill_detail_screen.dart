@@ -83,11 +83,76 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
         },
         builder: (context, state) {
           final detail = state.detail;
-          if (state.isLoading || detail == null) {
+          if (state.isLoading) {
             return Scaffold(
               backgroundColor: AppTheme.warmCream,
-              appBar: AppBar(title: const Text('Struk Tagihan')),
+              appBar: AppBar(
+                leading: IconButton(
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  onPressed: () => context.canPop()
+                      ? context.pop()
+                      : context.go('/groups/${widget.groupId}'),
+                ),
+                title: const Text('Struk Tagihan'),
+              ),
               body: const Center(child: CircularProgressIndicator()),
+            );
+          }
+
+          if (detail == null) {
+            return Scaffold(
+              backgroundColor: AppTheme.warmCream,
+              appBar: AppBar(
+                leading: IconButton(
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  onPressed: () => context.canPop()
+                      ? context.pop()
+                      : context.go('/groups/${widget.groupId}'),
+                ),
+                title: const Text('Struk Tagihan'),
+              ),
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(28),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const OrganicPebbleBadge(
+                        size: 82,
+                        color: AppTheme.warmSand,
+                        child: Icon(
+                          Icons.receipt_long_outlined,
+                          size: 38,
+                          color: AppTheme.mutedInk,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Tagihan Tidak Ditemukan',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                          color: AppTheme.darkSlate,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Tagihan ini mungkin sudah dihapus atau kamu tidak lagi punya akses.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: AppTheme.mutedInk,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      ElevatedButton(
+                        onPressed: () => context.go('/groups/${widget.groupId}'),
+                        child: const Text('Kembali ke Grup'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             );
           }
 
@@ -102,6 +167,12 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           return Scaffold(
             backgroundColor: AppTheme.warmCream,
             appBar: AppBar(
+              leading: IconButton(
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () => context.canPop()
+                    ? context.pop()
+                    : context.go('/groups/${widget.groupId}'),
+              ),
               title: const Text('Struk & Pelunasan'),
               actions: [
                 IconButton(
@@ -137,15 +208,18 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                       Icons.delete_outline_rounded,
                       color: AppTheme.statusRejected,
                     ),
-                    onPressed: () => _handleDeleteBill(
+                    onPressed: () => _confirmDeleteBill(
                       context,
-                      billId: bill.billId,
+                      bill: bill,
                       requesterUid: currentUser.uid,
                     ),
                   ),
               ],
             ),
-            body: ListView(
+            body: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: ListView(
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 44),
               children: [
                 // 1. Struk Fisik Bergerigi Sungguhan + Progress Ring Melingkar
@@ -179,6 +253,8 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                 // 4. Potongan Struk Daftar Item Pesanan
                 _buildReceiptItemsSlip(detail),
               ],
+            ),
+              ),
             ),
           );
         },
@@ -226,7 +302,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Ditalangi ${detail.creator.fullName} · ${bill.createdAt.toIndoDate()}',
+                      'Dibayar dulu oleh ${detail.creator.fullName} · ${bill.createdAt.toIndoDate()}',
                       style: const TextStyle(
                         fontSize: 12.5,
                         color: AppTheme.mutedInk,
@@ -381,6 +457,65 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
               height: 1.4,
             ),
           ),
+          if (detail.creator.paymentInfo.trim().isNotEmpty &&
+              status != PaymentStatus.paid) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppTheme.paperWhite.withValues(alpha: 0.9),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppTheme.softBorder),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.account_balance_wallet_outlined,
+                    size: 18,
+                    color: AppTheme.primaryEmerald,
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Tujuan Transfer (${detail.creator.fullName})',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.mutedInk,
+                          ),
+                        ),
+                        Text(
+                          detail.creator.paymentInfo,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.darkSlate,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      Clipboard.setData(
+                        ClipboardData(text: detail.creator.paymentInfo),
+                      );
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Info rekening/e-wallet disalin!'),
+                          backgroundColor: AppTheme.primaryEmerald,
+                        ),
+                      );
+                    },
+                    child: const Text('Salin'),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           switch (status) {
             PaymentStatus.unpaid => SizedBox(
@@ -470,7 +605,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Lunas! Sudah diverifikasi oleh ${detail.creator.fullName}.',
+                      'Lunas! Sudah ditandai lunas oleh ${detail.creator.fullName}.',
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
@@ -541,6 +676,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   groupId: widget.groupId,
                   billId: detail.bill.billId,
                   debtorUid: debtorUid,
+                  paymentMethod: selectedMethod,
                 );
               },
               child: const Text('Kirim Konfirmasi'),
@@ -649,6 +785,15 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                               color: AppTheme.primaryEmerald,
                             ),
                           ),
+                          if (claim.participant.paymentMethod.isNotEmpty)
+                            Text(
+                              'Via ${claim.participant.paymentMethod}',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.mutedInk,
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -802,7 +947,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Subtotal ${part.itemsSubtotalIdr.toRupiah()} · +Pajak ${part.taxShareIdr.toRupiah()} · +Layanan ${part.serviceShareIdr.toRupiah()} · -Diskon ${part.discountShareIdr.toRupiah()}',
+                            'Subtotal ${part.itemsSubtotalIdr.toRupiah()} · +Pajak ${part.taxShareIdr.toRupiah()} · +Layanan ${part.serviceShareIdr.toRupiah()} · -Diskon ${part.discountShareIdr.toRupiah()}${part.paymentMethod.isNotEmpty ? " · Via ${part.paymentMethod}" : ""}',
                             style: const TextStyle(
                               fontSize: 11.5,
                               color: AppTheme.mutedInk,
@@ -961,6 +1106,42 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     );
   }
 
+  void _confirmDeleteBill(
+    BuildContext context, {
+    required BillModel bill,
+    required String requesterUid,
+  }) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Tagihan Ini?'),
+        content: Text(
+          'Tagihan "${bill.title}" beserta seluruh rincian patungannya akan dihapus permanen. Lanjutkan?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.statusRejected,
+            ),
+            onPressed: () {
+              Navigator.pop(ctx);
+              _handleDeleteBill(
+                context,
+                billId: bill.billId,
+                requesterUid: requesterUid,
+              );
+            },
+            child: const Text('Ya, Hapus'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _handleDeleteBill(
     BuildContext context, {
     required String billId,
@@ -976,13 +1157,26 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Tagihan berhasil dihapus.')),
         );
-        context.pop();
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go('/groups/${widget.groupId}');
+        }
       }
     } on AppAuthException catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(e.message),
+            backgroundColor: AppTheme.statusRejected,
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal menghapus tagihan: $e'),
             backgroundColor: AppTheme.statusRejected,
           ),
         );

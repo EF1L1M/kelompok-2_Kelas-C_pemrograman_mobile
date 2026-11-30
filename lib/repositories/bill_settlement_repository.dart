@@ -565,6 +565,7 @@ class BillSettlementRepository {
     required String groupId,
     required String billId,
     required String debtorUid,
+    String paymentMethod = 'Transfer Bank',
   }) async {
     try {
       final billRef = _groupsCol.doc(groupId).collection('bills').doc(billId);
@@ -585,10 +586,12 @@ class BillSettlementRepository {
           BillParticipantModel.fromMap(partSnap.data()!, docId: partSnap.id);
       if (current.paymentStatus == PaymentStatus.paid) return;
 
+      final trimmedMethod = paymentMethod.trim();
       final now = DateTime.now().toIso8601String();
       final batch = _firestore.batch();
       batch.update(partRef, {
         'payment_status': PaymentStatus.pending.name,
+        'payment_method': trimmedMethod,
         'claimed_at': now,
       });
       batch.update(billRef, {
@@ -600,6 +603,8 @@ class BillSettlementRepository {
       final debtorDoc = await _usersCol.doc(debtorUid).get();
       final debtorName =
           (debtorDoc.data()?['full_name'] as String?) ?? 'Anggota';
+      final methodNote =
+          trimmedMethod.isNotEmpty ? ' via $trimmedMethod' : '';
 
       await _createAndDispatchNotification(
         receiverUid: bill.creatorUid,
@@ -608,7 +613,7 @@ class BillSettlementRepository {
         groupId: bill.groupId,
         type: NotifType.pending,
         message:
-            '$debtorName sudah konfirmasi transfer ${current.totalDueIdr.toRupiah()} untuk "${bill.title}". Cek dulu ya!',
+            '$debtorName sudah konfirmasi bayar ${current.totalDueIdr.toRupiah()}$methodNote untuk "${bill.title}". Cek dulu ya!',
       );
     } on AppAuthException {
       rethrow;

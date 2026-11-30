@@ -70,17 +70,19 @@ class SettlementCubit extends Cubit<SettlementViewState> {
     required String groupId,
     required String billId,
     required String debtorUid,
+    String paymentMethod = 'Transfer Bank',
   }) async {
     try {
       await _repository.markAsPaidPending(
         groupId: groupId,
         billId: billId,
         debtorUid: debtorUid,
+        paymentMethod: paymentMethod,
       );
       emit(
         state.copyWith(
           actionMessage:
-              'Konfirmasi bayar terkirim! Tinggal tunggu dicek sama yang bayar dulu.',
+              'Konfirmasi bayar ($paymentMethod) terkirim! Tinggal tunggu dicek sama yang bayar dulu.',
         ),
       );
     } on AppAuthException catch (e) {
