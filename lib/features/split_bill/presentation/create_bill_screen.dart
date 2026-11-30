@@ -1,7 +1,9 @@
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../core/extensions/format_extensions.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/patungin_patterns.dart';
@@ -28,6 +30,7 @@ class CreateBillScreen extends StatefulWidget {
 
 class _CreateBillScreenState extends State<CreateBillScreen> {
   late final BillSplitCubit _splitCubit;
+  final ImagePicker _imagePicker = ImagePicker();
   final TextEditingController _titleCtrl = TextEditingController();
   final TextEditingController _taxCtrl = TextEditingController();
   final TextEditingController _serviceCtrl = TextEditingController();
@@ -471,14 +474,24 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                     horizontal: 16,
                     vertical: 10,
                   ),
-                ),
-                onPressed: () => _pickImageAndRunOcr(context),
-                icon: const Icon(Icons.auto_awesome_rounded, size: 17),
-                label: const Text(
-                  'Pilih Contoh Struk',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
+                  ...ReceiptPresetType.values.map(
+                    (preset) => ActionChip(
+                      backgroundColor:
+                          AppTheme.warmCream.withValues(alpha: 0.14),
+                      side: BorderSide(
+                        color: AppTheme.warmCream.withValues(alpha: 0.28),
+                      ),
+                      shape: const StadiumBorder(),
+                      label: Text(
+                        preset.label,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.warmCream,
+                        ),
+                      ),
+                      onPressed: () => _splitCubit.loadDemoReceipt(preset),
+                    ),
                   ),
                 ),
               ),
@@ -489,75 +502,155 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
     );
   }
 
+  /// Bottom sheet pindai struk: kamera / galeri (OCR sungguhan) atau contoh demo.
+  /// Mengembalikan [ImageSource] atau [ReceiptPresetType].
   Future<void> _pickImageAndRunOcr(BuildContext context) async {
-    final ReceiptPresetType? selectedPreset =
-        await showModalBottomSheet<ReceiptPresetType>(
+    final Object? choice = await showModalBottomSheet<Object>(
       context: context,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(22, 14, 22, 26),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 42,
-                height: 4.5,
-                decoration: BoxDecoration(
-                  color: AppTheme.softBorder,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Pilih Contoh Struk untuk Dipindai',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Baca otomatis nama tempat, daftar menu, pajak, dan kursnya:',
-              style: TextStyle(fontSize: 12.5, color: AppTheme.mutedInk),
-            ),
-            const SizedBox(height: 12),
-            ...ReceiptPresetType.values.map(
-              (preset) => ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const OrganicPebbleBadge(
-                  size: 42,
-                  color: AppTheme.sageWash,
-                  child: Icon(
-                    Icons.receipt_long_rounded,
-                    size: 20,
-                    color: AppTheme.primaryEmerald,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(22, 14, 22, 26),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4.5,
+                  decoration: BoxDecoration(
+                    color: AppTheme.softBorder,
+                    borderRadius: BorderRadius.circular(10),
                   ),
                 ),
-                title: Text(
-                  preset.label,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                  ),
-                ),
-                subtitle: const Text(
-                  'Ekstrak item, pajak, dan layanan otomatis',
-                  style: TextStyle(fontSize: 12),
-                ),
-                onTap: () => Navigator.pop(ctx, preset),
               ),
-            ),
-          ],
+              const SizedBox(height: 16),
+              const Text(
+                'Pindai Struk',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Foto struk dengan cahaya cukup, posisi lurus, dan seluruh struk '
+                'masuk bingkai. Hasil baca tetap bisa dikoreksi sebelum disimpan.',
+                style: TextStyle(fontSize: 12.5, color: AppTheme.mutedInk),
+              ),
+              const SizedBox(height: 12),
+              _scanSourceTile(
+                ctx,
+                source: ImageSource.camera,
+                icon: Icons.photo_camera_rounded,
+                title: 'Ambil Foto Struk',
+                subtitle: kIsWeb
+                    ? 'Di browser: membuka kamera/pemilih file perangkat'
+                    : 'Gunakan kamera HP',
+              ),
+              _scanSourceTile(
+                ctx,
+                source: ImageSource.gallery,
+                icon: Icons.photo_library_rounded,
+                title: 'Pilih dari Galeri',
+                subtitle: 'Gunakan foto struk yang sudah ada',
+              ),
+              const Divider(height: 24),
+              const Text(
+                'Contoh Struk (Demo)',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 2),
+              const Text(
+                'Data contoh siap pakai, bukan hasil pindai foto.',
+                style: TextStyle(fontSize: 12, color: AppTheme.mutedInk),
+              ),
+              ...ReceiptPresetType.values.map(
+                (preset) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const OrganicPebbleBadge(
+                    size: 42,
+                    color: AppTheme.sageWash,
+                    child: Icon(
+                      Icons.receipt_long_rounded,
+                      size: 20,
+                      color: AppTheme.primaryEmerald,
+                    ),
+                  ),
+                  title: Text(
+                    preset.label,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14,
+                    ),
+                  ),
+                  subtitle: const Text(
+                    'Isi otomatis item, pajak, dan layanan',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  onTap: () => Navigator.pop(ctx, preset),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
 
-    if (selectedPreset != null) {
-      final dummyBytes = Uint8List.fromList(
-        List<int>.generate(95000, (i) => (i * 23) % 256),
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case ImageSource source:
+        await _captureAndScanReceipt(source);
+      case ReceiptPresetType preset:
+        await _splitCubit.loadDemoReceipt(preset);
+    }
+  }
+
+  Widget _scanSourceTile(
+    BuildContext sheetContext, {
+    required ImageSource source,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+  }) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: OrganicPebbleBadge(
+        size: 42,
+        color: AppTheme.primaryEmerald,
+        child: Icon(icon, size: 20, color: AppTheme.warmCream),
+      ),
+      title: Text(
+        title,
+        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+      ),
+      subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
+      onTap: () => Navigator.pop(sheetContext, source),
+    );
+  }
+
+  /// Ambil foto struk lalu jalankan OCR (ML Kit di Android, Tesseract.js di Web).
+  /// `maxWidth`/`maxHeight` mengecilkan foto di sisi native sebelum masuk Dart,
+  /// sehingga pra-proses di Isolate tetap ringan.
+  Future<void> _captureAndScanReceipt(ImageSource source) async {
+    try {
+      final XFile? photo = await _imagePicker.pickImage(
+        source: source,
+        maxWidth: 2000,
+        maxHeight: 2000,
+        imageQuality: 90,
       );
-      await _splitCubit.scanReceiptWithOcr(
-        imageBytes: dummyBytes,
-        preset: selectedPreset,
+      if (photo == null || !mounted) return;
+
+      final Uint8List bytes = await photo.readAsBytes();
+      if (!mounted) return;
+      await _splitCubit.scanReceiptImage(bytes);
+    } catch (e) {
+      if (!mounted) return;
+      final label = source == ImageSource.camera ? 'kamera' : 'galeri';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Tidak bisa membuka $label: $e'),
+          backgroundColor: AppTheme.statusRejected,
+        ),
       );
     }
   }

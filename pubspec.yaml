@@ -4,7 +4,8 @@ publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-  sdk: '>=3.2.0 <4.0.0'
+  # >=3.5 diperlukan untuk extension type dart:js_interop (OCR Web / Tesseract.js)
+  sdk: '>=3.5.0 <4.0.0'
 
 dependencies:
   flutter:
@@ -22,6 +23,12 @@ dependencies:
   firebase_auth: ^5.3.4
   cloud_firestore: ^5.6.0
   shared_preferences: ^2.3.3
+  # Pindai Struk Nyata (Andika): kamera/galeri, OCR on-device Android,
+  # pra-proses gambar di Isolate, dan file sementara untuk ML Kit
+  image_picker: ^1.2.4
+  google_mlkit_text_recognition: ^0.17.1
+  image: ^4.12.0
+  path_provider: ^2.1.5
 
 dev_dependencies:
   flutter_test:

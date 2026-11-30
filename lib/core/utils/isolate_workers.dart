@@ -1,16 +1,22 @@
 import 'dart:convert';
 import 'dart:isolate';
 import 'dart:typed_data';
+import 'package:image/image.dart' as img;
+import '../ocr/receipt_text_parser.dart';
 
 // ============================================================================
 // ADVANCE DART: CONCURRENCY / ISOLATE (Isolate.run)
 // Penanggung Jawab: Anggota 2 (Tabel 1.3, FR-03, NFR-02, Bab 2.9, UFD-3a)
+// Pindai struk nyata: Andika Fauzan Sunarko (D121241091)
+//
 // Menjalankan pekerjaan komputasi berat di background Isolate terpisah
 // agar UI thread utama (60/120 FPS) tidak membeku (jank-free):
-// 1. Kompresi & pra-pemrosesan byte citra struk sebelum dikirim ke OCR API.
-// 2. Decoding & ekstraksi struktur JSON besar dari hasil OCR Open-Source.
-// Dilengkapi fallback otomatis untuk mode Web (Chrome/Edge) agar tetap berjalan
-// mulus saat diuji tanpa Visual Studio / Emulator.
+// 1. Pra-pemrosesan foto struk sebelum OCR: koreksi orientasi EXIF, resize
+//    (sisi terpanjang maks. 1600 px), grayscale, lalu kompres ulang ke JPEG.
+// 2. Parsing teks hasil OCR menjadi item, pajak, layanan, dan diskon.
+// 3. Decoding JSON contoh struk demo.
+// Di Web (Chrome/Edge) `Isolate.run` tidak didukung, sehingga otomatis
+// dijalankan di thread utama sebagai fallback.
 // ============================================================================
 
 class ParsedReceiptDraft {
@@ -23,6 +29,12 @@ class ParsedReceiptDraft {
   final int isolateDurationMs;
   final int compressedSizeBytes;
 
+  /// Subtotal yang tercetak di struk (bila terbaca) untuk validasi hasil OCR.
+  final double? printedSubtotal;
+
+  /// Mesin OCR yang dipakai (ML Kit, Tesseract.js, atau contoh demo).
+  final String engineName;
+
   const ParsedReceiptDraft({
     required this.merchantTitle,
     required this.detectedCurrency,
@@ -32,7 +44,13 @@ class ParsedReceiptDraft {
     required this.detectedDiscountAmount,
     required this.isolateDurationMs,
     required this.compressedSizeBytes,
+    this.printedSubtotal,
+    this.engineName = '',
   });
+
+  /// Jumlah (qty x harga satuan) seluruh item hasil baca, dalam mata uang struk.
+  double get itemsSubtotal =>
+      items.fold<double>(0, (sum, item) => sum + item.qty * item.unitPrice);
 }
 
 class ParsedReceiptItem {
@@ -48,33 +66,50 @@ class ParsedReceiptItem {
 }
 
 class IsolateWorkers {
-  static Uint8List _compressBytesSync(Uint8List rawBytes) {
-    if (rawBytes.isEmpty) {
-      return Uint8List.fromList(
-        List<int>.generate(1024, (i) => (i * 31) % 256),
+  /// Sisi terpanjang foto setelah resize. 1600 px cukup tajam untuk OCR struk
+  /// dan jauh lebih ringan daripada foto kamera asli (4000+ px).
+  static const int maxReceiptImageSide = 1600;
+
+  static Uint8List _prepareReceiptImageSync(Uint8List rawBytes) {
+    final img.Image? decoded = img.decodeImage(rawBytes);
+    if (decoded == null) {
+      throw const FormatException(
+        'Format gambar tidak dikenali. Gunakan foto JPG atau PNG.',
       );
     }
-    final int targetLength = rawBytes.length > 65536
-        ? (rawBytes.length * 0.65).round()
-        : rawBytes.length;
-    final Uint8List output = Uint8List(targetLength);
-    for (int i = 0; i < targetLength; i++) {
-      final int pixel = rawBytes[i % rawBytes.length];
-      output[i] = pixel > 128 ? ((pixel + 255) ~/ 2) : (pixel ~/ 2);
+
+    // Terapkan orientasi EXIF agar foto dari kamera tidak terbaca miring.
+    img.Image image = img.bakeOrientation(decoded);
+
+    final int longestSide =
+        image.width > image.height ? image.width : image.height;
+    if (longestSide > maxReceiptImageSide) {
+      // Interpolasi linear menjaga tepi huruf tetap halus (nearest = bergerigi).
+      image = image.width >= image.height
+          ? img.copyResize(
+              image,
+              width: maxReceiptImageSide,
+              interpolation: img.Interpolation.linear,
+            )
+          : img.copyResize(
+              image,
+              height: maxReceiptImageSide,
+              interpolation: img.Interpolation.linear,
+            );
     }
-    return output;
+
+    // Grayscale meningkatkan kontras teks hitam di kertas thermal.
+    image = img.grayscale(image);
+    return img.encodeJpg(image, quality: 85);
   }
 
-  static ParsedReceiptDraft _parseOcrJsonSync(
-    String rawJsonPayload,
-    int compressedSizeBytes,
-  ) {
-    final Stopwatch stopwatch = Stopwatch()..start();
-    final Map<String, dynamic> decoded =
-        jsonDecode(rawJsonPayload) as Map<String, dynamic>;
-
+  static ParsedReceiptDraft _draftFromPayload(
+    Map<String, dynamic> decoded, {
+    required int compressedSizeBytes,
+    required Stopwatch stopwatch,
+  }) {
     final String title =
-        (decoded['merchant_title'] as String?) ?? 'Tagihan Hasil Scan OCR';
+        (decoded['merchant_title'] as String?) ?? ReceiptTextParser.defaultTitle;
     final String currency =
         ((decoded['currency'] as String?) ?? 'IDR').toUpperCase();
 
@@ -105,23 +140,70 @@ class IsolateWorkers {
       detectedDiscountAmount: discount,
       isolateDurationMs: stopwatch.elapsedMilliseconds,
       compressedSizeBytes: compressedSizeBytes,
+      printedSubtotal: (decoded['printed_subtotal'] as num?)?.toDouble(),
+      engineName: (decoded['engine'] as String?) ?? '',
     );
   }
 
-  /// Menjalankan kompresi & normalisasi citra struk di dalam `Isolate.run`
+  static ParsedReceiptDraft _parseOcrJsonSync(
+    String rawJsonPayload,
+    int compressedSizeBytes,
+  ) {
+    final Stopwatch stopwatch = Stopwatch()..start();
+    final Map<String, dynamic> decoded =
+        jsonDecode(rawJsonPayload) as Map<String, dynamic>;
+    return _draftFromPayload(
+      decoded,
+      compressedSizeBytes: compressedSizeBytes,
+      stopwatch: stopwatch,
+    );
+  }
+
+  static ParsedReceiptDraft _parseReceiptTextSync(
+    List<String> rows,
+    int compressedSizeBytes,
+    String engineName,
+  ) {
+    final Stopwatch stopwatch = Stopwatch()..start();
+    final payload =
+        const ReceiptTextParser().parse(rows, engineName: engineName);
+    return _draftFromPayload(
+      payload,
+      compressedSizeBytes: compressedSizeBytes,
+      stopwatch: stopwatch,
+    );
+  }
+
+  /// Koreksi orientasi, resize, grayscale & kompres foto struk di `Isolate.run`.
+  /// Melempar [FormatException] bila byte bukan gambar yang valid.
   static Future<Uint8List> compressReceiptImageInIsolate(
     Uint8List rawBytes,
   ) async {
     try {
-      return await Isolate.run(() => _compressBytesSync(rawBytes));
+      return await Isolate.run(() => _prepareReceiptImageSync(rawBytes));
     } on UnsupportedError {
       // Fallback otomatis saat dijalankan pada platform Web (Chrome / Edge)
-      return _compressBytesSync(rawBytes);
+      return _prepareReceiptImageSync(rawBytes);
     }
   }
 
-  /// Menjalankan decoding & parsing JSON hasil OCR Open-Source (Tesseract / Donut / TrOCR)
-  /// di dalam `Isolate.run` agar UI tidak membeku saat memproses teks struk panjang.
+  /// Mengurai baris teks hasil OCR menjadi draft tagihan di `Isolate.run`.
+  static Future<ParsedReceiptDraft> parseReceiptTextInIsolate({
+    required List<String> rows,
+    required int compressedSizeBytes,
+    required String engineName,
+  }) async {
+    try {
+      return await Isolate.run(
+        () => _parseReceiptTextSync(rows, compressedSizeBytes, engineName),
+      );
+    } on UnsupportedError {
+      // Fallback otomatis saat dijalankan pada platform Web (Chrome / Edge)
+      return _parseReceiptTextSync(rows, compressedSizeBytes, engineName);
+    }
+  }
+
+  /// Decoding & parsing JSON contoh struk demo di dalam `Isolate.run`.
   static Future<ParsedReceiptDraft> parseOcrJsonInIsolate({
     required String rawJsonPayload,
     required int compressedSizeBytes,

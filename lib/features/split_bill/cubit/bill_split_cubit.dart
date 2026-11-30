@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../core/extensions/format_extensions.dart';
 import '../../../core/network/api_response.dart';
+import '../../../core/ocr/receipt_text_parser.dart';
 import '../../../core/utils/isolate_workers.dart';
 import '../../../models/erd_models.dart';
 import '../../../repositories/bill_settlement_repository.dart';
@@ -95,26 +97,64 @@ class BillSplitCubit extends Cubit<BillState> {
     );
   }
 
-  /// Ekstraksi Foto Struk via Open-Source OCR di dalam `Isolate.run` (UFD-3a)
-  Future<void> scanReceiptWithOcr({
-    required Uint8List imageBytes,
-    required ReceiptPresetType preset,
-  }) async {
+  /// Pindai Foto Struk Nyata (kamera / galeri) -> OCR on-device (UFD-3a, FR-03)
+  Future<void> scanReceiptImage(Uint8List imageBytes) async {
     final currentLoaded = state is BillLoaded ? state as BillLoaded : null;
     if (currentLoaded == null) return;
 
-    emit(
-      const BillLoading(
-        'Memindai struk & mengekstrak rincian item...',
-      ),
-    );
+    emit(const BillLoading('Membaca teks struk dengan OCR...'));
+    final result = await _apiRepository.scanReceiptImage(imageBytes);
+    await _applyParsedReceipt(result, currentLoaded, isDemo: false);
+  }
 
-    final ApiResponse<ParsedReceiptDraft> ocrResult =
-        await _apiRepository.processReceiptWithOpenSourceOcr(
-      imageBytes: imageBytes,
-      preset: preset,
-    );
+  /// Muat Contoh Struk (Demo) untuk presentasi tanpa struk fisik.
+  Future<void> loadDemoReceipt(ReceiptPresetType preset) async {
+    final currentLoaded = state is BillLoaded ? state as BillLoaded : null;
+    if (currentLoaded == null) return;
 
+    emit(const BillLoading('Memuat contoh struk...'));
+    final result = await _apiRepository.loadDemoReceipt(preset);
+    await _applyParsedReceipt(result, currentLoaded, isDemo: true);
+  }
+
+  /// Ringkasan hasil baca untuk badge di layar, termasuk peringatan bila
+  /// jumlah item hasil OCR tidak sama dengan subtotal yang tercetak di struk.
+  static String buildReceiptBadge(
+    ParsedReceiptDraft data, {
+    required bool isDemo,
+  }) {
+    final count = data.items.length;
+    if (isDemo) {
+      return 'Contoh struk (demo): $count item dari "${data.merchantTitle}"';
+    }
+
+    final buffer = StringBuffer(
+      'Terbaca $count item dari foto struk. Periksa kembali sebelum disimpan.',
+    );
+    final printed = data.printedSubtotal;
+    if (printed != null && printed > 0) {
+      final read = data.itemsSubtotal;
+      final mismatch = (read - printed).abs() / printed;
+      if (mismatch > 0.01) {
+        String fmt(double v) => data.detectedCurrency == 'IDR'
+            ? v.toRupiah()
+            : '${data.detectedCurrency} ${v.toStringAsFixed(2)}';
+        buffer.write(
+          ' Subtotal di struk ${fmt(printed)}, hasil baca ${fmt(read)}'
+          ' — ada item yang terlewat/salah baca.',
+        );
+      }
+    }
+    return buffer.toString();
+  }
+
+  Future<void> _applyParsedReceipt(
+    ApiResponse<ParsedReceiptDraft> ocrResult,
+    BillLoaded currentLoaded, {
+    required bool isDemo,
+  }) async {
+    // Pengguna bisa menutup layar saat OCR masih berjalan.
+    if (isClosed) return;
     switch (ocrResult) {
       case ApiSuccess<ParsedReceiptDraft>(:final data):
         final allMemberUids =
@@ -153,10 +193,18 @@ class BillSplitCubit extends Cubit<BillState> {
             rateDate = rateResp.data.rateDate;
             rateSource = rateResp.data.sourceEndpoint;
           }
+          if (isClosed) return;
         }
 
+        // Pertahankan judul yang sudah diketik bila OCR tidak menemukan nama toko.
+        final bool noMerchant =
+            data.merchantTitle == ReceiptTextParser.defaultTitle;
+        final String title = noMerchant && currentLoaded.title.trim().isNotEmpty
+            ? currentLoaded.title
+            : data.merchantTitle;
+
         _recalculateAndEmit(
-          title: data.merchantTitle,
+          title: title,
           currencyCode: data.detectedCurrency,
           exchangeRate: rate,
           rateDate: rateDate,
@@ -166,8 +214,7 @@ class BillSplitCubit extends Cubit<BillState> {
           serviceOrigin: data.detectedServiceAmount,
           discountOrigin: data.detectedDiscountAmount,
           groupMembers: currentLoaded.groupMembers,
-          ocrIsolateBadge:
-              'Berhasil mengekstrak ${extractedItems.length} item dari "${data.merchantTitle}"',
+          ocrIsolateBadge: buildReceiptBadge(data, isDemo: isDemo),
         );
 
       case ApiFailure<ParsedReceiptDraft>(:final errorMessage):
