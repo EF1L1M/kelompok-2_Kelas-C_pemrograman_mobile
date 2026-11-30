@@ -169,6 +169,7 @@ class AppUser {
   final String fullName;
   final String email;
   final String photoUrl;
+  final String paymentInfo; // Info tujuan transfer (rekening / e-wallet / QRIS)
   final DateTime createdAt;
 
   const AppUser({
@@ -176,8 +177,24 @@ class AppUser {
     required this.fullName,
     required this.email,
     required this.photoUrl,
+    this.paymentInfo = '',
     required this.createdAt,
   });
+
+  AppUser copyWith({
+    String? fullName,
+    String? email,
+    String? photoUrl,
+    String? paymentInfo,
+  }) =>
+      AppUser(
+        uid: uid,
+        fullName: fullName ?? this.fullName,
+        email: email ?? this.email,
+        photoUrl: photoUrl ?? this.photoUrl,
+        paymentInfo: paymentInfo ?? this.paymentInfo,
+        createdAt: createdAt,
+      );
 
   String get initials {
     final parts = fullName.trim().split(RegExp(r'\s+'));
@@ -191,6 +208,7 @@ class AppUser {
         'full_name': fullName,
         'email': email,
         'photo_url': photoUrl,
+        'payment_info': paymentInfo,
         'created_at': createdAt.toIso8601String(),
       };
 
@@ -199,6 +217,7 @@ class AppUser {
         fullName: (map['full_name'] as String?) ?? 'Pengguna',
         email: (map['email'] as String?) ?? '',
         photoUrl: (map['photo_url'] as String?) ?? '',
+        paymentInfo: (map['payment_info'] as String?) ?? '',
         createdAt: _parseDateTime(map['created_at']),
       );
 }
@@ -544,6 +563,7 @@ class BillParticipantModel {
   final double discountShareIdr;
   final double totalDueIdr; // Dibulatkan ke Rupiah; selisih pembulatan Rp0 (BR-03)
   final PaymentStatus paymentStatus; // unpaid | pending | paid | rejected (BR-04)
+  final String paymentMethod; // Transfer Bank | QRIS | GoPay / OVO / DANA | Tunai
   final DateTime? claimedAt;
   final DateTime? verifiedAt;
 
@@ -557,6 +577,7 @@ class BillParticipantModel {
     required this.discountShareIdr,
     required this.totalDueIdr,
     required this.paymentStatus,
+    this.paymentMethod = '',
     this.claimedAt,
     this.verifiedAt,
   });
@@ -568,6 +589,7 @@ class BillParticipantModel {
     double? discountShareIdr,
     double? totalDueIdr,
     PaymentStatus? paymentStatus,
+    String? paymentMethod,
     DateTime? claimedAt,
     DateTime? verifiedAt,
   }) =>
@@ -581,6 +603,7 @@ class BillParticipantModel {
         discountShareIdr: discountShareIdr ?? this.discountShareIdr,
         totalDueIdr: totalDueIdr ?? this.totalDueIdr,
         paymentStatus: paymentStatus ?? this.paymentStatus,
+        paymentMethod: paymentMethod ?? this.paymentMethod,
         claimedAt: claimedAt ?? this.claimedAt,
         verifiedAt: verifiedAt ?? this.verifiedAt,
       );
@@ -595,6 +618,7 @@ class BillParticipantModel {
         'discount_share_idr': discountShareIdr,
         'total_due_idr': totalDueIdr,
         'payment_status': paymentStatus.name,
+        'payment_method': paymentMethod,
         'claimed_at': claimedAt?.toIso8601String(),
         'verified_at': verifiedAt?.toIso8601String(),
       };
@@ -615,6 +639,7 @@ class BillParticipantModel {
         paymentStatus: PaymentStatus.fromString(
           (map['payment_status'] as String?) ?? 'unpaid',
         ),
+        paymentMethod: (map['payment_method'] as String?) ?? '',
         claimedAt: _parseNullableDateTime(map['claimed_at']),
         verifiedAt: _parseNullableDateTime(map['verified_at']),
       );

@@ -27,10 +27,30 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   bool _isResending = false;
   int _resendCooldownSec = 0;
   Timer? _cooldownTimer;
+  Timer? _autoCheckTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    // Cek otomatis tiap 5 detik agar user langsung masuk setelah klik tautan email
+    _autoCheckTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
+      if (!mounted || _isChecking) return;
+      final authCubit = context.read<AuthCubit>();
+      if (authCubit.state is! AuthEmailUnverified) {
+        _autoCheckTimer?.cancel();
+        return;
+      }
+      final msg = await authCubit.checkEmailVerified();
+      if (msg == null) {
+        _autoCheckTimer?.cancel();
+      }
+    });
+  }
 
   @override
   void dispose() {
     _cooldownTimer?.cancel();
+    _autoCheckTimer?.cancel();
     super.dispose();
   }
 

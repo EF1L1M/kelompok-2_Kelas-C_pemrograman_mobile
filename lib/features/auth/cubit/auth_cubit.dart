@@ -16,6 +16,21 @@ import 'auth_state.dart';
 class AuthCubit extends Cubit<AuthState> with ChangeNotifier {
   final AuthRepository _authRepository;
   StreamSubscription<AuthSessionSnapshot>? _authSub;
+  String? _pendingInviteCode;
+
+  String? get pendingInviteCode => _pendingInviteCode;
+
+  void setPendingInviteCode(String? code) {
+    final trimmed = code?.trim().toUpperCase();
+    _pendingInviteCode =
+        (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+  }
+
+  String? consumePendingInviteCode() {
+    final code = _pendingInviteCode;
+    _pendingInviteCode = null;
+    return code;
+  }
 
   AuthCubit(this._authRepository) : super(const AuthInitial()) {
     _authSub = _authRepository.authSessionChanges.listen(
@@ -43,7 +58,8 @@ class AuthCubit extends Cubit<AuthState> with ChangeNotifier {
         final current = state;
         if (current is! AuthAuthenticated ||
             current.user.uid != user.uid ||
-            current.user.fullName != user.fullName) {
+            current.user.fullName != user.fullName ||
+            current.user.paymentInfo != user.paymentInfo) {
           emit(
             AuthAuthenticated(
               user: user,
@@ -176,6 +192,24 @@ class AuthCubit extends Cubit<AuthState> with ChangeNotifier {
       return e.message;
     } catch (e) {
       return 'Gagal mengirim ulang email verifikasi: $e';
+    }
+  }
+
+  Future<String?> updateProfile({
+    required String fullName,
+    required String paymentInfo,
+  }) async {
+    try {
+      final updated = await _authRepository.updateUserProfile(
+        fullName: fullName,
+        paymentInfo: paymentInfo,
+      );
+      _emitFromSessionSnapshot(AuthSessionVerified(updated));
+      return null;
+    } on AppAuthException catch (e) {
+      return e.message;
+    } catch (e) {
+      return 'Gagal memperbarui profil: $e';
     }
   }
 

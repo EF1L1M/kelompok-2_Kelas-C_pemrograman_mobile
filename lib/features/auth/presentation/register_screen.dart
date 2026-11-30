@@ -457,6 +457,17 @@ class _RegisterScreenState extends State<RegisterScreen>
               _rulePill('Angka (0-9)', report.hasDigit),
             ],
           ),
+          if (hasInput && !report.isNotCommon) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Kata sandi ini terlalu umum dipakai. Coba kombinasi yang lebih unik ya.',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.statusRejected,
+              ),
+            ),
+          ],
         ],
       ),
     );
