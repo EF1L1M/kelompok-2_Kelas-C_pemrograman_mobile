@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../core/exceptions/auth_exception.dart';
 import '../core/extensions/format_extensions.dart';
 import '../models/erd_models.dart';
+import 'debt_ledger_repository.dart';
 
 // ============================================================================
 // BILL & REAL-TIME SETTLEMENT REPOSITORY (CLOUD FIRESTORE)
@@ -351,22 +352,15 @@ class BillSettlementRepository {
     final double youOwe = relevantBills
         .where((b) => b.creatorUid != userUid)
         .expand((b) => b.participantSummaries.values)
-        .where(
-          (p) =>
-              p.debtorUid == userUid &&
-              p.paymentStatus != PaymentStatus.paid,
-        )
-        .fold<double>(0.0, (acc, p) => acc + p.totalDueIdr);
+        .where((p) => p.debtorUid == userUid)
+        // outstandingIdr = sisa setelah pembayaran sebagian (0 bila lunas)
+        .fold<double>(0.0, (acc, p) => acc + p.outstandingIdr);
 
     final double owedToYou = relevantBills
         .where((b) => b.creatorUid == userUid)
         .expand((b) => b.participantSummaries.values)
-        .where(
-          (p) =>
-              p.debtorUid != userUid &&
-              p.paymentStatus != PaymentStatus.paid,
-        )
-        .fold<double>(0.0, (acc, p) => acc + p.totalDueIdr);
+        .where((p) => p.debtorUid != userUid)
+        .fold<double>(0.0, (acc, p) => acc + p.outstandingIdr);
 
     return UserBalanceSummary(
       totalYouOweIdr: youOwe,
@@ -403,12 +397,8 @@ class BillSettlementRepository {
             )
             .toList();
         final unpaidOthers = parts
-            .where(
-              (p) =>
-                  p.debtorUid != userUid &&
-                  p.paymentStatus != PaymentStatus.paid,
-            )
-            .fold<double>(0.0, (acc, p) => acc + p.totalDueIdr);
+            .where((p) => p.debtorUid != userUid)
+            .fold<double>(0.0, (acc, p) => acc + p.outstandingIdr);
 
         if (unpaidOthers > 0) {
           items.add(
@@ -430,7 +420,7 @@ class BillSettlementRepository {
               bill: bill,
               groupName: groupName,
               isCreator: false,
-              amountIdr: myPart.totalDueIdr,
+              amountIdr: myPart.outstandingIdr,
               myStatus: myPart.paymentStatus,
               pendingVerificationCount: 0,
             ),
@@ -460,6 +450,7 @@ class BillSettlementRepository {
             debtorUid: p.debtorUid,
             totalDueIdr: p.totalDueIdr,
             paymentStatus: p.paymentStatus,
+            paidAmountIdr: p.paidAmountIdr,
           ),
       };
 
@@ -538,9 +529,38 @@ class BillSettlementRepository {
       final creatorName =
           (creatorDoc.data()?['full_name'] as String?) ?? 'Yang Bayar Dulu';
 
+      // Total utang berjalan tiap anggota ke penalang di grup ini
+      // (fitur Utang & Piutang) agar anggota langsung tahu jumlah utangnya.
+      List<BillModel> creditorBills = const [];
+      try {
+        final snap = await _groupsCol
+            .doc(finalBill.groupId)
+            .collection('bills')
+            .where('creator_uid', isEqualTo: finalBill.creatorUid)
+            .get();
+        creditorBills = snap.docs
+            .map((d) => BillModel.fromMap(d.data(), docId: d.id))
+            .toList();
+      } catch (_) {
+        // Gagal menghitung total -> notifikasi tetap dikirim tanpa total.
+      }
+
       for (final part in participants) {
         if (part.debtorUid != finalBill.creatorUid &&
             part.paymentStatus != PaymentStatus.paid) {
+          final itemCount = assignmentsByItem.values
+              .where((list) => list.any((a) => a.debtorUid == part.debtorUid))
+              .length;
+          final itemNote = itemCount > 0 ? ' ($itemCount item)' : '';
+          final runningTotal = DebtLedgerCalculator.outstandingFor(
+            bills: creditorBills,
+            debtorUid: part.debtorUid,
+            creditorUid: finalBill.creatorUid,
+          );
+          final totalNote = runningTotal > 0
+              ? ' Total utangmu ke $creatorName di grup ini: ${runningTotal.toRupiah()}.'
+              : '';
+
           await _createAndDispatchNotification(
             receiverUid: part.debtorUid,
             senderUid: finalBill.creatorUid,
@@ -548,8 +568,8 @@ class BillSettlementRepository {
             groupId: finalBill.groupId,
             type: NotifType.newBill,
             message: isEdit
-                ? 'Tagihan "${finalBill.title}" diperbarui $creatorName. Bagianmu: ${part.totalDueIdr.toRupiah()}.'
-                : 'Tagihan baru "${finalBill.title}" dari $creatorName. Bagianmu: ${part.totalDueIdr.toRupiah()}.',
+                ? 'Tagihan "${finalBill.title}" diperbarui $creatorName. Bagianmu: ${part.totalDueIdr.toRupiah()}$itemNote.$totalNote'
+                : 'Tagihan baru "${finalBill.title}" dari $creatorName. Bagianmu: ${part.totalDueIdr.toRupiah()}$itemNote.$totalNote',
           );
         }
       }

@@ -532,6 +532,76 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                         ),
                       ),
 
+                      // 1b. Pintasan Utang & Piutang (bayar lunas / sebagian)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 4, 18, 6),
+                          child: Material(
+                            color: AppTheme.paperWhite,
+                            borderRadius: BorderRadius.circular(18),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(18),
+                              onTap: () => context
+                                  .push('/groups/${widget.groupId}/debts'),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 14,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(18),
+                                  border:
+                                      Border.all(color: AppTheme.softBorder),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.account_balance_wallet_rounded,
+                                      color: AppTheme.primaryEmerald,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          const Text(
+                                            'Utang & Piutang',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w900,
+                                              fontSize: 14.5,
+                                            ),
+                                          ),
+                                          Text(
+                                            'Utangku ${groupBalance.totalYouOweIdr.toRupiah()} · '
+                                            'Piutangku ${groupBalance.totalOwedToYouIdr.toRupiah()}',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: AppTheme.mutedInk,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const Text(
+                                      'Bayar / Cek',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        color: AppTheme.primaryEmerald,
+                                      ),
+                                    ),
+                                    const Icon(
+                                      Icons.chevron_right_rounded,
+                                      color: AppTheme.primaryEmerald,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+
                       // 2. Filter Pil & Header Riwayat Tagihan
                       SliverToBoxAdapter(
                         child: Padding(

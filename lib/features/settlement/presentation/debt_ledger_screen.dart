@@ -1,0 +1,892 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import '../../../core/exceptions/auth_exception.dart';
+import '../../../core/extensions/format_extensions.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../models/erd_models.dart';
+import '../../../repositories/debt_ledger_repository.dart';
+import '../../../repositories/group_repository.dart';
+import '../../auth/cubit/auth_cubit.dart';
+
+// ============================================================================
+// LAYAR UTANG & PIUTANG (Andika Fauzan Sunarko, D121241091)
+// - Tab "Utangku": total utang ke tiap penalang, rincian tagihan, bayar lunas
+//   atau sebagian, riwayat pembayaran.
+// - Tab "Piutangku": total piutang dari tiap anggota, konfirmasi / tolak
+//   pembayaran masuk, kirim pengingat.
+// ============================================================================
+
+const List<String> _paymentMethods = [
+  'Transfer Bank',
+  'QRIS',
+  'GoPay / OVO / DANA',
+  'Tunai',
+];
+
+class DebtLedgerScreen extends StatefulWidget {
+  final String groupId;
+
+  const DebtLedgerScreen({super.key, required this.groupId});
+
+  @override
+  State<DebtLedgerScreen> createState() => _DebtLedgerScreenState();
+}
+
+class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
+  Stream<GroupDebtLedger>? _ledgerStream;
+  Stream<GroupModel?>? _groupStream;
+  final Set<String> _busyPaymentIds = {};
+
+  @override
+  void initState() {
+    super.initState();
+    final uid = context.read<AuthCubit>().currentUser?.uid;
+    if (uid != null) {
+      _ledgerStream = context
+          .read<DebtLedgerRepository>()
+          .watchGroupLedger(groupId: widget.groupId, userUid: uid);
+    }
+    _groupStream = context.read<GroupRepository>().watchGroup(widget.groupId);
+  }
+
+  void _showSnack(String message, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor:
+            isError ? AppTheme.statusRejected : AppTheme.primaryEmerald,
+      ),
+    );
+  }
+
+  String _errorText(Object e) =>
+      e is AppAuthException ? e.message : 'Terjadi kesalahan: $e';
+
+  @override
+  Widget build(BuildContext context) {
+    final uid = context.read<AuthCubit>().currentUser?.uid;
+    if (uid == null || _ledgerStream == null) {
+      return const Scaffold(
+        body: Center(child: Text('Silakan masuk terlebih dahulu.')),
+      );
+    }
+
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        backgroundColor: AppTheme.warmCream,
+        appBar: AppBar(
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: () => context.canPop()
+                ? context.pop()
+                : context.go('/groups/${widget.groupId}'),
+          ),
+          title: StreamBuilder<GroupModel?>(
+            stream: _groupStream,
+            builder: (context, snap) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Utang & Piutang',
+                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+                ),
+                if (snap.data != null)
+                  Text(
+                    snap.data!.groupName,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.mutedInk,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          bottom: const TabBar(
+            labelStyle: TextStyle(fontWeight: FontWeight.w800),
+            tabs: [Tab(text: 'Utangku'), Tab(text: 'Piutangku')],
+          ),
+        ),
+        body: StreamBuilder<GroupDebtLedger>(
+          stream: _ledgerStream,
+          builder: (context, snap) {
+            if (snap.hasError) {
+              return _CenteredMessage(
+                icon: Icons.error_outline_rounded,
+                text: 'Gagal memuat data utang: ${snap.error}',
+              );
+            }
+            final ledger = snap.data;
+            if (ledger == null) {
+              return const Center(child: CircularProgressIndicator());
+            }
+
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 780),
+                child: Column(
+                  children: [
+                    _SummaryHeader(ledger: ledger),
+                    Expanded(
+                      child: TabBarView(
+                        children: [
+                          _buildIOweTab(ledger),
+                          _buildOwedToMeTab(ledger, uid),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // TAB UTANGKU
+  // ---------------------------------------------------------------------------
+  Widget _buildIOweTab(GroupDebtLedger ledger) {
+    if (ledger.iOwe.isEmpty) {
+      return const _CenteredMessage(
+        icon: Icons.celebration_rounded,
+        text: 'Kamu tidak punya utang di grup ini.',
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      children: ledger.iOwe.map(_buildDebtCard).toList(),
+    );
+  }
+
+  Widget _buildDebtCard(DebtPair pair) {
+    final creditor = pair.creditor;
+    return _PairCard(
+      title: 'Ke ${creditor.fullName}',
+      outstandingIdr: pair.outstandingIdr,
+      outstandingColor: AppTheme.terracotta,
+      subtitle:
+          'Total tagihan ${pair.totalBilledIdr.toRupiah()} · Sudah dibayar ${pair.paidIdr.toRupiah()}',
+      children: [
+        if (pair.pendingIdr > 0)
+          _InfoStrip(
+            color: AppTheme.butterWash,
+            icon: Icons.hourglass_top_rounded,
+            iconColor: AppTheme.honeyAmber,
+            text:
+                '${pair.pendingIdr.toRupiah()} menunggu konfirmasi ${creditor.fullName}.',
+          ),
+        if (creditor.paymentInfo.trim().isNotEmpty && !pair.isSettled)
+          _TransferInfo(
+            ownerName: creditor.fullName,
+            info: creditor.paymentInfo,
+            onCopy: () {
+              Clipboard.setData(ClipboardData(text: creditor.paymentInfo));
+              _showSnack('Info rekening/e-wallet disalin!');
+            },
+          ),
+        _BillLinesExpansion(groupId: widget.groupId, lines: pair.lines),
+        if (pair.payments.isNotEmpty)
+          _PaymentHistoryExpansion(payments: pair.payments),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.terracotta,
+            ),
+            onPressed: pair.payableNowIdr > 0.5
+                ? () => _showPaySheet(pair)
+                : null,
+            icon: const Icon(Icons.payments_rounded),
+            label: Text(
+              pair.isSettled
+                  ? 'Sudah Lunas'
+                  : pair.payableNowIdr > 0.5
+                      ? 'Bayar (Lunas / Sebagian)'
+                      : 'Menunggu Konfirmasi',
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showPaySheet(DebtPair pair) async {
+    final repo = context.read<DebtLedgerRepository>();
+    final payerUid = context.read<AuthCubit>().currentUser?.uid;
+    if (payerUid == null) return;
+
+    final maxAmount = pair.payableNowIdr.roundToDouble();
+    final amountCtrl =
+        TextEditingController(text: maxAmount.toStringAsFixed(0));
+    final noteCtrl = TextEditingController();
+    String method = _paymentMethods.first;
+    String? errorText;
+    bool submitting = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (sheetCtx, setSheet) {
+          final parsed =
+              double.tryParse(amountCtrl.text.replaceAll(RegExp(r'\D'), '')) ??
+                  0;
+          final remainingAfter =
+              (pair.outstandingIdr - pair.pendingIdr - parsed)
+                  .clamp(0, double.infinity)
+                  .toDouble();
+
+          Future<void> submit() async {
+            if (parsed <= 0) {
+              setSheet(() => errorText = 'Masukkan nominal lebih dari Rp 0.');
+              return;
+            }
+            if (parsed > maxAmount + 0.5) {
+              setSheet(
+                () => errorText =
+                    'Maksimal ${maxAmount.toRupiah()} (sisa utang yang bisa dibayar).',
+              );
+              return;
+            }
+            setSheet(() {
+              submitting = true;
+              errorText = null;
+            });
+            try {
+              await repo.submitPayment(
+                groupId: widget.groupId,
+                payerUid: payerUid,
+                payeeUid: pair.creditorUid,
+                amountIdr: parsed,
+                method: method,
+                note: noteCtrl.text,
+              );
+              if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+              _showSnack(
+                'Pembayaran ${parsed.toRupiah()} terkirim. Menunggu konfirmasi ${pair.creditor.fullName}.',
+              );
+            } catch (e) {
+              setSheet(() {
+                submitting = false;
+                errorText = _errorText(e);
+              });
+            }
+          }
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              22,
+              18,
+              22,
+              22 + MediaQuery.of(sheetCtx).viewInsets.bottom,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Bayar ke ${pair.creditor.fullName}',
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Total utangmu ${pair.outstandingIdr.toRupiah()}. '
+                    'Boleh dibayar lunas atau sebagian dulu.',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.mutedInk,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: amountCtrl,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: InputDecoration(
+                      labelText: 'Nominal dibayar (Rp)',
+                      prefixText: 'Rp ',
+                      errorText: errorText,
+                      helperText: 'Sisa setelah dikonfirmasi: '
+                          '${remainingAfter.toRupiah()}',
+                    ),
+                    onChanged: (_) => setSheet(() => errorText = null),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      ActionChip(
+                        label: Text('Lunasi semua (${maxAmount.toRupiah()})'),
+                        onPressed: () => setSheet(() {
+                          amountCtrl.text = maxAmount.toStringAsFixed(0);
+                          errorText = null;
+                        }),
+                      ),
+                      if (maxAmount >= 2000)
+                        ActionChip(
+                          label: const Text('Setengahnya'),
+                          onPressed: () => setSheet(() {
+                            amountCtrl.text =
+                                (maxAmount / 2).roundToDouble().toStringAsFixed(0);
+                            errorText = null;
+                          }),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Metode Pembayaran',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _paymentMethods
+                        .map(
+                          (m) => ChoiceChip(
+                            label: Text(m, style: const TextStyle(fontSize: 12)),
+                            selected: method == m,
+                            selectedColor: AppTheme.sageWash,
+                            onSelected: (_) => setSheet(() => method = m),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: noteCtrl,
+                    maxLength: 80,
+                    decoration: const InputDecoration(
+                      labelText: 'Catatan (opsional)',
+                      hintText: 'mis. transfer BCA a.n. Andika',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: submitting ? null : submit,
+                      child: submitting
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Text('Kirim Pembayaran ${parsed.toRupiah()}'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    // Controller tidak di-dispose langsung: animasi penutupan bottom sheet
+    // masih memakainya beberapa ratus milidetik setelah Future selesai.
+  }
+
+  // ---------------------------------------------------------------------------
+  // TAB PIUTANGKU
+  // ---------------------------------------------------------------------------
+  Widget _buildOwedToMeTab(GroupDebtLedger ledger, String myUid) {
+    if (ledger.owedToMe.isEmpty) {
+      return const _CenteredMessage(
+        icon: Icons.handshake_rounded,
+        text: 'Belum ada anggota yang berutang kepadamu di grup ini.',
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      children:
+          ledger.owedToMe.map((pair) => _buildReceivableCard(pair, myUid)).toList(),
+    );
+  }
+
+  Widget _buildReceivableCard(DebtPair pair, String myUid) {
+    final debtor = pair.debtor;
+    return _PairCard(
+      title: 'Dari ${debtor.fullName}',
+      outstandingIdr: pair.outstandingIdr,
+      outstandingColor: AppTheme.primaryEmerald,
+      subtitle:
+          'Total tagihan ${pair.totalBilledIdr.toRupiah()} · Sudah diterima ${pair.paidIdr.toRupiah()}',
+      children: [
+        ...pair.pendingPayments.map((p) => _buildPendingPaymentTile(p, myUid)),
+        _BillLinesExpansion(groupId: widget.groupId, lines: pair.lines),
+        if (pair.payments.isNotEmpty)
+          _PaymentHistoryExpansion(payments: pair.payments),
+        if (!pair.isSettled) ...[
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.notifications_active_rounded),
+              label: const Text('Ingatkan Total Utang'),
+              onPressed: () async {
+                try {
+                  await context.read<DebtLedgerRepository>().sendDebtReminder(
+                        groupId: widget.groupId,
+                        creditorUid: myUid,
+                        debtorUid: pair.debtorUid,
+                        outstandingIdr: pair.outstandingIdr,
+                      );
+                  _showSnack('Pengingat terkirim ke ${debtor.fullName}.');
+                } catch (e) {
+                  _showSnack(_errorText(e), isError: true);
+                }
+              },
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildPendingPaymentTile(DebtPaymentModel payment, String myUid) {
+    final busy = _busyPaymentIds.contains(payment.paymentId);
+
+    Future<void> resolve(bool approve) async {
+      setState(() => _busyPaymentIds.add(payment.paymentId));
+      try {
+        await context.read<DebtLedgerRepository>().resolvePayment(
+              groupId: widget.groupId,
+              paymentId: payment.paymentId,
+              requesterUid: myUid,
+              approve: approve,
+            );
+        _showSnack(
+          approve
+              ? 'Pembayaran ${payment.amountIdr.toRupiah()} diterima.'
+              : 'Pembayaran ditolak.',
+        );
+      } catch (e) {
+        _showSnack(_errorText(e), isError: true);
+      } finally {
+        if (mounted) {
+          setState(() => _busyPaymentIds.remove(payment.paymentId));
+        }
+      }
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppTheme.butterWash,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Pembayaran masuk ${payment.amountIdr.toRupiah()}',
+            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            [
+              if (payment.method.isNotEmpty) payment.method,
+              payment.createdAt.toIndoDateTime(),
+              if (payment.note.isNotEmpty) '"${payment.note}"',
+            ].join(' · '),
+            style: const TextStyle(fontSize: 12, color: AppTheme.mutedInk),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: busy ? null : () => resolve(false),
+                  child: const Text('Tolak'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: busy ? null : () => resolve(true),
+                  child: busy
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Terima'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// WIDGET PENDUKUNG
+// =============================================================================
+
+class _SummaryHeader extends StatelessWidget {
+  final GroupDebtLedger ledger;
+  const _SummaryHeader({required this.ledger});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget stat(String label, double value, Color color) => Expanded(
+          child: Column(
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.mutedInk,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value.toRupiah(),
+                style: TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w900,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+        );
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+      decoration: BoxDecoration(
+        color: AppTheme.paperWhite,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppTheme.softBorder),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              stat('Total Utangku', ledger.totalIOweIdr, AppTheme.terracotta),
+              Container(width: 1, height: 34, color: AppTheme.softBorder),
+              stat(
+                'Total Piutangku',
+                ledger.totalOwedToMeIdr,
+                AppTheme.primaryEmerald,
+              ),
+            ],
+          ),
+          if (ledger.pendingConfirmationCount > 0) ...[
+            const SizedBox(height: 10),
+            Text(
+              '${ledger.pendingConfirmationCount} pembayaran menunggu konfirmasimu',
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.honeyAmber,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PairCard extends StatelessWidget {
+  final String title;
+  final double outstandingIdr;
+  final Color outstandingColor;
+  final String subtitle;
+  final List<Widget> children;
+
+  const _PairCard({
+    required this.title,
+    required this.outstandingIdr,
+    required this.outstandingColor,
+    required this.subtitle,
+    required this.children,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final settled = outstandingIdr <= 0.5;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppTheme.paperWhite,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppTheme.softBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                    color: AppTheme.darkSlate,
+                  ),
+                ),
+              ),
+              if (settled)
+                const Chip(
+                  label: Text('Lunas'),
+                  avatar: Icon(Icons.verified_rounded, size: 16),
+                  visualDensity: VisualDensity.compact,
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            settled ? 'Rp 0' : outstandingIdr.toRupiah(),
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w900,
+              letterSpacing: -0.6,
+              color: settled ? AppTheme.statusPaid : outstandingColor,
+            ),
+          ),
+          Text(
+            subtitle,
+            style: const TextStyle(fontSize: 12, color: AppTheme.mutedInk),
+          ),
+          ...children,
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoStrip extends StatelessWidget {
+  final Color color;
+  final IconData icon;
+  final Color iconColor;
+  final String text;
+
+  const _InfoStrip({
+    required this.color,
+    required this.icon,
+    required this.iconColor,
+    required this.text,
+  });
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(top: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: iconColor),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                text,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+class _TransferInfo extends StatelessWidget {
+  final String ownerName;
+  final String info;
+  final VoidCallback onCopy;
+
+  const _TransferInfo({
+    required this.ownerName,
+    required this.info,
+    required this.onCopy,
+  });
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(top: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: AppTheme.warmCream,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppTheme.softBorder),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Tujuan Transfer ($ownerName)',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.mutedInk,
+                    ),
+                  ),
+                  Text(
+                    info,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            TextButton(onPressed: onCopy, child: const Text('Salin')),
+          ],
+        ),
+      );
+}
+
+class _BillLinesExpansion extends StatelessWidget {
+  final String groupId;
+  final List<DebtBillLine> lines;
+
+  const _BillLinesExpansion({required this.groupId, required this.lines});
+
+  @override
+  Widget build(BuildContext context) {
+    if (lines.isEmpty) return const SizedBox.shrink();
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      title: Text(
+        'Rincian tagihan (${lines.length})',
+        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+      ),
+      children: lines.reversed.map((line) {
+        final String statusText;
+        final Color statusColor;
+        if (line.outstandingIdr <= 0.5) {
+          statusText = 'Lunas';
+          statusColor = AppTheme.statusPaid;
+        } else if (line.isPartiallyPaid) {
+          statusText = 'Sisa ${line.outstandingIdr.toRupiah()}';
+          statusColor = AppTheme.honeyAmber;
+        } else {
+          statusText = 'Belum dibayar';
+          statusColor = AppTheme.statusUnpaid;
+        }
+        return ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: Text(
+            line.bill.title,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          subtitle: Text(
+            '${line.bill.createdAt.toIndoDate()} · Bagian ${line.totalDueIdr.toRupiah()}',
+          ),
+          trailing: Text(
+            statusText,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: statusColor,
+            ),
+          ),
+          onTap: () =>
+              context.push('/groups/$groupId/bills/${line.bill.billId}'),
+        );
+      }).toList(),
+    );
+  }
+}
+
+class _PaymentHistoryExpansion extends StatelessWidget {
+  final List<DebtPaymentModel> payments;
+
+  const _PaymentHistoryExpansion({required this.payments});
+
+  @override
+  Widget build(BuildContext context) {
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      title: Text(
+        'Riwayat pembayaran (${payments.length})',
+        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+      ),
+      children: payments.map((p) {
+        final Color color = switch (p.status) {
+          DebtPaymentStatus.pending => AppTheme.honeyAmber,
+          DebtPaymentStatus.confirmed => AppTheme.statusPaid,
+          DebtPaymentStatus.rejected => AppTheme.statusRejected,
+        };
+        return ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: Text(
+            p.amountIdr.toRupiah(),
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+          subtitle: Text(
+            [
+              p.createdAt.toIndoDateTime(),
+              if (p.method.isNotEmpty) p.method,
+            ].join(' · '),
+          ),
+          trailing: Text(
+            p.status.label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+}
+
+class _CenteredMessage extends StatelessWidget {
+  final IconData icon;
+  final String text;
+
+  const _CenteredMessage({required this.icon, required this.text});
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 48, color: AppTheme.mutedInk),
+              const SizedBox(height: 12),
+              Text(
+                text,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppTheme.mutedInk),
+              ),
+            ],
+          ),
+        ),
+      );
+}

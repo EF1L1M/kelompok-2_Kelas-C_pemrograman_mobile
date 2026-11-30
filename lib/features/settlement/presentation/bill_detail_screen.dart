@@ -400,7 +400,6 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     required RichBillDetail detail,
     required ParticipantWithProfile myParticipant,
   }) {
-    final bill = detail.bill;
     final part = myParticipant.participant;
     final status = part.paymentStatus;
 
@@ -517,22 +516,46 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
             ),
           ],
           const SizedBox(height: 16),
+          if (part.paidAmountIdr > 0 && status != PaymentStatus.paid) ...[
+            Text(
+              'Sudah dibayar ${part.paidAmountIdr.toRupiah()} · Sisa ${part.outstandingIdr.toRupiah()}',
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.honeyAmber,
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
           switch (status) {
-            PaymentStatus.unpaid => SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.terracotta,
+            // Pembayaran kini lewat menu Utang & Piutang: bisa lunas atau
+            // sebagian, dan dialokasikan otomatis ke tagihan paling lama.
+            PaymentStatus.unpaid || PaymentStatus.rejected => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (status == PaymentStatus.rejected) ...[
+                    Text(
+                      'Konfirmasi pembayaran sebelumnya ditolak ${detail.creator.fullName}. Silakan bayar ulang lewat Utang & Piutang.',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.statusRejected,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.terracotta,
+                    ),
+                    onPressed: () =>
+                        context.push('/groups/${widget.groupId}/debts'),
+                    icon: const Icon(Icons.account_balance_wallet_rounded),
+                    label: Text(
+                      'Bayar ke ${detail.creator.fullName} (Lunas / Sebagian)',
+                    ),
                   ),
-                  onPressed: () => _showPaymentConfirmationDialog(
-                    context,
-                    detail: detail,
-                    debtorUid: part.debtorUid,
-                    amountIdr: part.totalDueIdr,
-                  ),
-                  icon: const Icon(Icons.payments_rounded),
-                  label: const Text('Sudah Transfer? Konfirmasi'),
-                ),
+                ],
               ),
             PaymentStatus.pending => Row(
                 children: [
@@ -551,47 +574,6 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                         color: Color(0xFF7A4F09),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            PaymentStatus.rejected => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Konfirmasi pembayaran sebelumnya ditolak ${detail.creator.fullName}. Cek bukti transfer lalu kirim ulang ya.',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.statusRejected,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () =>
-                              _settlementCubit.resetRejectedToUnpaid(
-                            groupId: widget.groupId,
-                            billId: bill.billId,
-                            debtorUid: part.debtorUid,
-                          ),
-                          child: const Text('Ulangi Nanti'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: () => _showPaymentConfirmationDialog(
-                            context,
-                            detail: detail,
-                            debtorUid: part.debtorUid,
-                            amountIdr: part.totalDueIdr,
-                          ),
-                          child: const Text('Konfirmasi Ulang'),
-                        ),
-                      ),
-                    ],
                   ),
                 ],
               ),
@@ -617,72 +599,6 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
               ),
           },
         ],
-      ),
-    );
-  }
-
-  void _showPaymentConfirmationDialog(
-    BuildContext context, {
-    required RichBillDetail detail,
-    required String debtorUid,
-    required double amountIdr,
-  }) {
-    String selectedMethod = 'Transfer Bank';
-    final methods = ['Transfer Bank', 'QRIS', 'GoPay / OVO / DANA', 'Tunai'];
-
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Konfirmasi Pembayaran'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Pastikan kamu sudah membayar ${amountIdr.toRupiah()} kepada ${detail.creator.fullName}.',
-                style: const TextStyle(fontSize: 13, color: AppTheme.mutedInk),
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'Metode Pembayaran:',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: methods.map((m) {
-                  final isSelected = selectedMethod == m;
-                  return ChoiceChip(
-                    label: Text(m, style: const TextStyle(fontSize: 12)),
-                    selected: isSelected,
-                    selectedColor: AppTheme.sageWash,
-                    onSelected: (_) => setDialogState(() => selectedMethod = m),
-                  );
-                }).toList(),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                _settlementCubit.markAsPaidPending(
-                  groupId: widget.groupId,
-                  billId: detail.bill.billId,
-                  debtorUid: debtorUid,
-                  paymentMethod: selectedMethod,
-                );
-              },
-              child: const Text('Kirim Konfirmasi'),
-            ),
-          ],
-        ),
       ),
     );
   }

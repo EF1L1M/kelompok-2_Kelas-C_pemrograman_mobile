@@ -32,8 +32,11 @@ class ParsedReceiptDraft {
   /// Subtotal yang tercetak di struk (bila terbaca) untuk validasi hasil OCR.
   final double? printedSubtotal;
 
-  /// Mesin OCR yang dipakai (ML Kit, Tesseract.js, atau contoh demo).
+  /// Mesin OCR yang dipakai (Gemini AI, ML Kit, Tesseract.js, atau demo).
   final String engineName;
+
+  /// Alasan AI tidak dipakai (bila hasil berasal dari OCR cadangan).
+  final String fallbackNote;
 
   const ParsedReceiptDraft({
     required this.merchantTitle,
@@ -46,7 +49,24 @@ class ParsedReceiptDraft {
     required this.compressedSizeBytes,
     this.printedSubtotal,
     this.engineName = '',
+    this.fallbackNote = '',
   });
+
+  bool get isFromAi => engineName.startsWith('Gemini');
+
+  ParsedReceiptDraft withFallbackNote(String note) => ParsedReceiptDraft(
+        merchantTitle: merchantTitle,
+        detectedCurrency: detectedCurrency,
+        items: items,
+        detectedTaxAmount: detectedTaxAmount,
+        detectedServiceAmount: detectedServiceAmount,
+        detectedDiscountAmount: detectedDiscountAmount,
+        isolateDurationMs: isolateDurationMs,
+        compressedSizeBytes: compressedSizeBytes,
+        printedSubtotal: printedSubtotal,
+        engineName: engineName,
+        fallbackNote: note,
+      );
 
   /// Jumlah (qty x harga satuan) seluruh item hasil baca, dalam mata uang struk.
   double get itemsSubtotal =>
