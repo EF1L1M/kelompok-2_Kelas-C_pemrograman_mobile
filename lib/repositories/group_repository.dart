@@ -176,7 +176,7 @@ class GroupRepository {
         throw const AppAuthException(
           code: 'user-not-found',
           message:
-              'Pengguna dengan email tersebut belum terdaftar di BagiTigaKan. Minta teman Anda mendaftar terlebih dahulu atau bagikan kode undangan.',
+              'Email ini belum terdaftar di BagiTigaKan. Minta temanmu daftar dulu atau bagikan kode undangan grup.',
         );
       }
 
@@ -302,7 +302,7 @@ class GroupRepository {
         throw const AppAuthException(
           code: 'invite-code-not-found',
           message:
-              'Kode undangan tidak ditemukan. Periksa kembali kode dari teman Anda.',
+              'Kode undangan tidak ditemukan. Cek lagi kode dari temanmu ya.',
         );
       }
 
@@ -406,7 +406,7 @@ class GroupRepository {
       if (requesterUid == targetUserUid) {
         throw const AppAuthException(
           code: 'invalid-action',
-          message: 'Group Admin tidak dapat mengeluarkan dirinya sendiri.',
+          message: 'Admin Grup tidak bisa mengeluarkan dirinya sendiri.',
         );
       }
 
@@ -433,7 +433,7 @@ class GroupRepository {
           throw AppAuthException(
             code: 'member-has-unsettled-bills',
             message:
-                'Anggota tidak dapat dikeluarkan karena masih memiliki tanggungan/piutang yang belum lunas pada tagihan "${bill.title}".',
+                'Anggota belum bisa dikeluarkan karena masih ada tagihan yang belum lunas di "${bill.title}".',
           );
         }
       }

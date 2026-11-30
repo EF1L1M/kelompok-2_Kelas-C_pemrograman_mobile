@@ -85,7 +85,8 @@ class _SmartSplitBillAppState extends State<SmartSplitBillApp> {
     _authStateSub = _authCubit.stream.listen((state) {
       if (state is AuthAuthenticated) {
         _groupCubit.bindUser(state.user.uid);
-      } else if (state is AuthUnauthenticated) {
+      } else if (state is AuthUnauthenticated ||
+          state is AuthEmailUnverified) {
         _groupCubit.bindUser(null);
       }
     });

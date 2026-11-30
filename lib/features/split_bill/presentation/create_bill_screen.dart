@@ -341,7 +341,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Pindai Struk Otomatis',
+                          'Isi Cepat dari Contoh Struk',
                           style: TextStyle(
                             color: AppTheme.warmCream,
                             fontWeight: FontWeight.w900,
@@ -349,7 +349,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                           ),
                         ),
                         Text(
-                          'Langsung baca item, pajak & kurs dari foto struk.',
+                          'Simulasi pindai struk untuk isi menu, pajak & kurs otomatis.',
                           style: TextStyle(
                             color: AppTheme.warmCream.withValues(alpha: 0.8),
                             fontSize: 12,
@@ -410,7 +410,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                     onPressed: () => _pickImageAndRunOcr(context),
                     icon: const Icon(Icons.camera_alt_rounded, size: 17),
                     label: const Text(
-                      'Pindai Struk',
+                      'Pilih Contoh Struk',
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w800,
@@ -480,7 +480,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
             ),
             const SizedBox(height: 6),
             const Text(
-              'Ekstrak nama tempat, item pesanan, pajak, dan mata uang secara otomatis:',
+              'Baca otomatis nama tempat, daftar menu, pajak, dan kursnya:',
               style: TextStyle(fontSize: 12.5, color: AppTheme.mutedInk),
             ),
             const SizedBox(height: 12),
@@ -1087,7 +1087,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${split.user.fullName}${isCreator ? " (Penalang)" : ""}',
+                          '${split.user.fullName}${isCreator ? " (Yang Bayar Dulu)" : ""}',
                           style: const TextStyle(
                             fontWeight: FontWeight.w800,
                             fontSize: 13.5,
@@ -1158,8 +1158,8 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
         content: TextField(
           controller: ctrl,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Nilai Kurs Rupiah per 1 Unit',
+          decoration: InputDecoration(
+            labelText: 'Harga 1 ${state.currencyCode} dalam Rupiah',
           ),
         ),
         actions: [
@@ -1197,33 +1197,61 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
           : '',
     );
 
+    final formKey = GlobalKey<FormState>();
+
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(existingItem == null ? 'Tambah Menu Pesanan' : 'Edit Menu'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(labelText: 'Nama Menu'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: qtyCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Jumlah (Qty)'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: priceCtrl,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(
-                labelText: 'Harga Satuan (${state.currencyCode})',
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: nameCtrl,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Nama Menu'),
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) {
+                    return 'Nama menu wajib diisi.';
+                  }
+                  return null;
+                },
               ),
-            ),
-          ],
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: qtyCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Jumlah Porsi'),
+                validator: (v) {
+                  final parsed = int.tryParse((v ?? '').trim());
+                  if (parsed == null || parsed <= 0) {
+                    return 'Jumlah minimal 1 porsi.';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: priceCtrl,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  labelText: 'Harga Satuan (${state.currencyCode})',
+                ),
+                validator: (v) {
+                  final parsed = double.tryParse(
+                    (v ?? '').trim().replaceAll(',', '.'),
+                  );
+                  if (parsed == null || parsed <= 0) {
+                    return 'Harga satuan harus lebih dari 0.';
+                  }
+                  return null;
+                },
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -1232,26 +1260,27 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
           ),
           ElevatedButton(
             onPressed: () {
+              if (!(formKey.currentState?.validate() ?? false)) return;
               final name = nameCtrl.text.trim();
-              final qty = int.tryParse(qtyCtrl.text) ?? 1;
-              final price = double.tryParse(priceCtrl.text) ?? 0;
-              if (name.isNotEmpty && price > 0) {
-                if (existingItem == null) {
-                  _splitCubit.addDraftItem(
-                    name: name,
-                    qty: qty,
-                    unitPriceOrigin: price,
-                  );
-                } else {
-                  _splitCubit.updateDraftItem(
-                    itemId: existingItem.id,
-                    name: name,
-                    qty: qty,
-                    unitPriceOrigin: price,
-                  );
-                }
-                Navigator.pop(ctx);
+              final qty = int.parse(qtyCtrl.text.trim());
+              final price = double.parse(
+                priceCtrl.text.trim().replaceAll(',', '.'),
+              );
+              if (existingItem == null) {
+                _splitCubit.addDraftItem(
+                  name: name,
+                  qty: qty,
+                  unitPriceOrigin: price,
+                );
+              } else {
+                _splitCubit.updateDraftItem(
+                  itemId: existingItem.id,
+                  name: name,
+                  qty: qty,
+                  unitPriceOrigin: price,
+                );
               }
+              Navigator.pop(ctx);
             },
             child: const Text('Simpan'),
           ),

@@ -316,7 +316,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                                               const SizedBox(height: 3),
                                               Text(
                                                 group.description.isEmpty
-                                                    ? 'Ruang patungan bareng lingkaranmu'
+                                                    ? 'Ruang patungan bareng teman'
                                                     : group.description,
                                                 style: const TextStyle(
                                                   fontSize: 13,
@@ -408,7 +408,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                                         ),
                                         Expanded(
                                           child: _EditorialStat(
-                                            label: 'Utang Kamu',
+                                            label: 'Harus Dibayar',
                                             value: groupBalance.totalYouOweIdr
                                                 .toRupiah(),
                                             valueColor: AppTheme.terracotta,
@@ -423,7 +423,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                                         ),
                                         Expanded(
                                           child: _EditorialStat(
-                                            label: 'Piutang',
+                                            label: 'Harus Diterima',
                                             value: groupBalance
                                                 .totalOwedToYouIdr
                                                 .toRupiah(),
@@ -770,23 +770,35 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     final nameCtrl = TextEditingController(text: group.groupName);
     final descCtrl = TextEditingController(text: group.description);
 
+    final formKey = GlobalKey<FormState>();
+
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Ubah Informasi Grup'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(labelText: 'Nama Grup'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: descCtrl,
-              decoration: const InputDecoration(labelText: 'Deskripsi Grup'),
-            ),
-          ],
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: nameCtrl,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Nama Grup'),
+                validator: (v) {
+                  if (v == null || v.trim().length < 3) {
+                    return 'Nama grup minimal 3 karakter.';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: descCtrl,
+                decoration: const InputDecoration(labelText: 'Deskripsi Grup'),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -795,13 +807,16 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
           ),
           ElevatedButton(
             onPressed: () async {
+              if (!(formKey.currentState?.validate() ?? false)) return;
+              final newName = nameCtrl.text.trim();
+              final newDesc = descCtrl.text.trim();
               Navigator.pop(ctx);
               try {
                 await context.read<GroupRepository>().updateGroupInfo(
                       groupId: group.groupId,
                       requesterUid: requesterUid,
-                      newName: nameCtrl.text,
-                      newDescription: descCtrl.text,
+                      newName: newName,
+                      newDescription: newDesc,
                     );
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -1085,7 +1100,7 @@ class _TimelineReceiptTile extends StatelessWidget {
                               borderRadius: BorderRadius.circular(14),
                             ),
                             child: Text(
-                              isCreator ? 'Kamu yang talangi' : 'Ikut patungan',
+                              isCreator ? 'Kamu yang bayar dulu' : 'Ikut patungan',
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,

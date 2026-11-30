@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/exceptions/auth_exception.dart';
@@ -103,6 +104,24 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
             appBar: AppBar(
               title: const Text('Struk & Pelunasan'),
               actions: [
+                IconButton(
+                  tooltip: 'Salin Ringkasan Struk (Chat/WA)',
+                  icon: const Icon(Icons.ios_share_rounded),
+                  onPressed: () {
+                    final summary = context
+                        .read<BillSettlementRepository>()
+                        .buildShareableBillSummary(detail);
+                    Clipboard.setData(ClipboardData(text: summary));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Ringkasan tagihan disalin — siap ditempel ke WhatsApp/chat!',
+                        ),
+                        backgroundColor: AppTheme.primaryEmerald,
+                      ),
+                    );
+                  },
+                ),
                 if (isBillCreator)
                   IconButton(
                     tooltip: 'Edit Tagihan',
@@ -422,7 +441,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                             billId: bill.billId,
                             debtorUid: part.debtorUid,
                           ),
-                          child: const Text('Reset'),
+                          child: const Text('Ulangi Nanti'),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -577,8 +596,8 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   children: [
                     Text(
                       pendingClaims.isEmpty
-                          ? 'Kamu Penalang Tagihan Ini'
-                          : '${pendingClaims.length} Konfirmasi Menunggu Dicek',
+                          ? 'Kamu Yang Bayar Dulu'
+                          : '${pendingClaims.length} Transfer Menunggu Dicek',
                       style: const TextStyle(
                         fontWeight: FontWeight.w900,
                         fontSize: 14.5,
@@ -587,8 +606,8 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                     ),
                     Text(
                       pendingClaims.isEmpty
-                          ? 'Kamu bisa kirim pengingat ramah ke teman yang belum lunas di bawah.'
-                          : 'Periksa transfer masuk lalu verifikasi pelunasannya.',
+                          ? 'Kamu bisa kirim pengingat ramah ke teman yang belum bayar di bawah.'
+                          : 'Cek transfer masuk lalu tandai lunas ya.',
                       style: const TextStyle(
                         fontSize: 12,
                         color: AppTheme.mutedInk,
@@ -665,7 +684,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                         debtorUid: claim.user.uid,
                         isApproved: true,
                       ),
-                      child: const Text('Lunas'),
+                      child: const Text('Tandai Lunas'),
                     ),
                   ],
                 ),
@@ -744,7 +763,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '${item.user.fullName}${isCreatorRow ? " · Penalang" : ""}',
+                                '${item.user.fullName}${isCreatorRow ? " · Yang Bayar Dulu" : ""}',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w800,
                                   fontSize: 14,
@@ -854,7 +873,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                                       debtorUid: item.user.uid,
                                       isApproved: true,
                                     ),
-                                    child: const Text('Terima Lunas'),
+                                    child: const Text('Tandai Lunas'),
                                   ),
                                 ],
                               ],
@@ -885,7 +904,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'CATATAN ITEM PESANAN',
+            'DAFTAR MENU PESANAN',
             style: TextStyle(
               fontWeight: FontWeight.w900,
               fontSize: 12,

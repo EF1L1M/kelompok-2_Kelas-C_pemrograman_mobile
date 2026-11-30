@@ -2,28 +2,45 @@
   "version": "2.0.0",
   "configurations": [
     {
-      "name": "BagiTigaKan (Chrome + Firebase Emulator)",
+      "name": "BagiTigaKan (Chrome · Firebase Cloud Online)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "deviceId": "chrome"
+    },
+    {
+      "name": "BagiTigaKan (Microsoft Edge · Firebase Cloud Online)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "deviceId": "edge"
+    },
+    {
+      "name": "BagiTigaKan (Android · Firebase Cloud Online)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart"
+    },
+    {
+      "name": "BagiTigaKan (Chrome + Firebase Local Emulator)",
       "request": "launch",
       "type": "dart",
       "program": "lib/main.dart",
       "deviceId": "chrome",
+      "args": [
+        "--dart-define=USE_FIREBASE_EMULATOR=true"
+      ],
       "preLaunchTask": "Start Firebase Emulator",
       "postDebugTask": "Stop Firebase Emulator"
     },
     {
-      "name": "BagiTigaKan (Microsoft Edge + Firebase Emulator)",
+      "name": "BagiTigaKan (Android + Firebase Local Emulator)",
       "request": "launch",
       "type": "dart",
       "program": "lib/main.dart",
-      "deviceId": "edge",
-      "preLaunchTask": "Start Firebase Emulator",
-      "postDebugTask": "Stop Firebase Emulator"
-    },
-    {
-      "name": "BagiTigaKan (Android Emulator / Device + Firebase Emulator)",
-      "request": "launch",
-      "type": "dart",
-      "program": "lib/main.dart",
+      "args": [
+        "--dart-define=USE_FIREBASE_EMULATOR=true"
+      ],
       "preLaunchTask": "Start Firebase Emulator",
       "postDebugTask": "Stop Firebase Emulator"
     }
