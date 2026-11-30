@@ -21,7 +21,14 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
+  final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +67,10 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
 
         return Scaffold(
           backgroundColor: AppTheme.warmCream,
-          body: CustomScrollView(
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 780),
+              child: CustomScrollView(
             slivers: [
               // 1. Header Gelombang Organik + Saldo Editorial Terbuka (bukan kotak gelap kaku)
               SliverToBoxAdapter(
@@ -170,7 +180,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'Lingkaran Patungan (${groupState.groups.length})',
+                            'Grup Patungan (${groupState.groups.length})',
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w900,
@@ -183,6 +193,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                       if (groupState.groups.length > 1) ...[
                         const SizedBox(height: 12),
                         TextField(
+                          controller: _searchCtrl,
                           onChanged: (val) =>
                               setState(() => _searchQuery = val),
                           decoration: InputDecoration(
@@ -211,8 +222,10 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                                       Icons.clear_rounded,
                                       size: 18,
                                     ),
-                                    onPressed: () =>
-                                        setState(() => _searchQuery = ''),
+                                    onPressed: () {
+                                      _searchCtrl.clear();
+                                      setState(() => _searchQuery = '');
+                                    },
                                   )
                                 : null,
                           ),
@@ -243,7 +256,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                         const SizedBox(height: 16),
                         Text(
                           groupState.groups.isEmpty
-                              ? 'Belum Ada Lingkaran Patungan'
+                              ? 'Belum Ada Grup Patungan'
                               : 'Grup Tidak Ditemukan',
                           style: const TextStyle(
                             fontWeight: FontWeight.w900,
@@ -285,6 +298,8 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                   ),
                 ),
             ],
+          ),
+            ),
           ),
         );
       },
@@ -393,7 +408,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                 clipBehavior: Clip.none,
                 children: [
                   IconButton(
-                    tooltip: 'Kabar Patungan',
+                    tooltip: 'Notifikasi',
                     style: IconButton.styleFrom(
                       backgroundColor:
                           AppTheme.warmCream.withValues(alpha: 0.14),
@@ -455,7 +470,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Posisi Saldo Patunganmu',
+                      'Ringkasan Saldo',
                       style: TextStyle(
                         color: AppTheme.warmCream.withValues(alpha: 0.78),
                         fontSize: 12.5,
@@ -496,10 +511,10 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                   ),
                   child: Text(
                     isPositive
-                        ? 'Surplus Piutang'
+                        ? 'Akan Diterima'
                         : isNegative
-                            ? 'Perlu Dilunasi'
-                            : 'Impun & Lega',
+                            ? 'Harus Dibayar'
+                            : 'Semua Lunas',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 11.5,
@@ -540,7 +555,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Utang Kamu',
+                            'Harus Dibayar',
                             style: TextStyle(
                               fontSize: 11.5,
                               color: AppTheme.warmCream.withValues(alpha: 0.72),
@@ -590,7 +605,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Piutang Teman',
+                            'Harus Diterima',
                             style: TextStyle(
                               fontSize: 11.5,
                               color: AppTheme.warmCream.withValues(alpha: 0.72),
@@ -716,7 +731,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                           child: Text(
                             item.isCreator
                                 ? (hasPendingToVerify
-                                    ? '${item.pendingVerificationCount} klaim masuk'
+                                    ? '${item.pendingVerificationCount} perlu dicek'
                                     : 'Menunggu teman')
                                 : item.myStatus.shortLabel,
                             maxLines: 1,
@@ -893,20 +908,20 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                     const Spacer(),
                     if (groupBalance.totalYouOweIdr > 0)
                       _InlineMoneyPill(
-                        label: 'Utang ${groupBalance.totalYouOweIdr.toRupiah()}',
+                        label: 'Bayar ${groupBalance.totalYouOweIdr.toRupiah()}',
                         bg: AppTheme.apricotWash,
                         fg: AppTheme.terracotta,
                       )
                     else if (groupBalance.totalOwedToYouIdr > 0)
                       _InlineMoneyPill(
                         label:
-                            'Piutang ${groupBalance.totalOwedToYouIdr.toRupiah()}',
+                            'Terima ${groupBalance.totalOwedToYouIdr.toRupiah()}',
                         bg: AppTheme.sageWash,
                         fg: AppTheme.primaryEmerald,
                       )
                     else
                       const Text(
-                        'Semua beres ✓',
+                        'Semua lunas ✓',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
@@ -991,26 +1006,86 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
             const SizedBox(height: 18),
             const DashedDivider(),
             const SizedBox(height: 14),
-            Text(
-              'ID Akun: ${activeUser.uid}',
-              style: const TextStyle(
-                fontSize: 11.5,
-                color: AppTheme.mutedInk,
-                fontFamily: 'monospace',
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppTheme.warmCream,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppTheme.softBorder),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.account_balance_wallet_outlined,
+                    size: 20,
+                    color: AppTheme.primaryEmerald,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Info Tujuan Transfer (Rekening / E-Wallet)',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.darkSlate,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          activeUser.paymentInfo.isNotEmpty
+                              ? activeUser.paymentInfo
+                              : 'Belum diatur. Tambahkan rekening atau e-wallet biar teman langsung tahu harus transfer ke mana!',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: activeUser.paymentInfo.isNotEmpty
+                                ? AppTheme.darkSlate
+                                : AppTheme.mutedInk,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 10),
             Text(
               FirebaseAppConfig.useEmulator
-                  ? 'Terhubung ke Firebase Local Emulator (${FirebaseAppConfig.emulatorHost})'
-                  : 'Terhubung ke Firebase Cloud (${FirebaseAppConfig.projectId})',
+                  ? 'Mode Emulator Lokal (${FirebaseAppConfig.emulatorHost})'
+                  : 'Sinkronisasi Online Aktif · Data tersimpan aman',
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
                 color: AppTheme.primaryEmerald,
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _showEditProfileDialog(context, activeUser);
+              },
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              label: const Text('Edit Profil & Info Rekening'),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                backgroundColor: AppTheme.paperWhite,
+              ),
+              onPressed: () {
+                Navigator.pop(ctx);
+                context.push('/code-showcase');
+              },
+              icon: const Icon(Icons.code_rounded, size: 18),
+              label: const Text('Bukti Kode & Arsitektur'),
+            ),
+            const SizedBox(height: 10),
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppTheme.statusRejected,
@@ -1026,6 +1101,76 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  void _showEditProfileDialog(BuildContext context, AppUser activeUser) {
+    final formKey = GlobalKey<FormState>();
+    final nameCtrl = TextEditingController(text: activeUser.fullName);
+    final paymentCtrl = TextEditingController(text: activeUser.paymentInfo);
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit Profil & Info Rekening'),
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: nameCtrl,
+                textCapitalization: TextCapitalization.words,
+                validator: validateFullName,
+                decoration: const InputDecoration(
+                  labelText: 'Nama Lengkap',
+                  prefixIcon: Icon(Icons.person_outline_rounded),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: paymentCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Rekening / E-Wallet (Opsional)',
+                  hintText: 'Contoh: BCA 1234567890 a.n. Andi / GoPay 0812xxxx',
+                  prefixIcon: Icon(Icons.account_balance_outlined),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              if (!(formKey.currentState?.validate() ?? false)) return;
+              final newName = nameCtrl.text.trim();
+              final newPayment = paymentCtrl.text.trim();
+              Navigator.pop(ctx);
+              final err = await context.read<AuthCubit>().updateProfile(
+                    fullName: newName,
+                    paymentInfo: newPayment,
+                  );
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    err ?? 'Profil & info tujuan transfer berhasil disimpan!',
+                  ),
+                  backgroundColor: err != null
+                      ? AppTheme.statusRejected
+                      : AppTheme.primaryEmerald,
+                ),
+              );
+            },
+            child: const Text('Simpan'),
+          ),
+        ],
       ),
     );
   }
@@ -1046,8 +1191,13 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
             children: [
               TextFormField(
                 controller: nameCtrl,
-                validator: (v) =>
-                    validateRequiredText(v, fieldName: 'Nama grup'),
+                textCapitalization: TextCapitalization.words,
+                validator: (v) {
+                  if (v == null || v.trim().length < 3) {
+                    return 'Nama grup minimal 3 karakter.';
+                  }
+                  return null;
+                },
                 decoration: const InputDecoration(
                   labelText: 'Nama Grup (contoh: Liburan Bali)',
                 ),

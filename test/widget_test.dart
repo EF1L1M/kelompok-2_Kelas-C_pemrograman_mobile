@@ -1,11 +1,18 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_split_bill/core/exceptions/auth_exception.dart';
 import 'package:smart_split_bill/core/extensions/format_extensions.dart';
+import 'package:smart_split_bill/core/theme/app_theme.dart';
+import 'package:smart_split_bill/core/utils/form_validator_mixin.dart';
+import 'package:smart_split_bill/core/widgets/patungin_patterns.dart';
+import 'package:smart_split_bill/features/settlement/presentation/code_showcase_screen.dart';
 import 'package:smart_split_bill/features/split_bill/cubit/bill_split_cubit.dart';
 import 'package:smart_split_bill/features/split_bill/cubit/bill_state.dart';
 import 'package:smart_split_bill/models/erd_models.dart';
 import 'package:smart_split_bill/repositories/bill_settlement_repository.dart';
 import 'package:smart_split_bill/repositories/open_source_api_repository.dart';
+
+class _TestValidator with FormValidatorMixin {}
 
 void main() {
   final now = DateTime(2026, 11, 20, 19, 30);
@@ -327,5 +334,182 @@ void main() {
         'permission-denied',
       );
     });
+
+    test('FormValidatorMixin memvalidasi email, kata sandi kuat, dan nama lengkap',
+        () {
+      final validator = _TestValidator();
+      expect(validator.validateEmail(''), isNotNull);
+      expect(validator.validateEmail('bukan-email'), isNotNull);
+      expect(validator.validateEmail('fake@mailinator.com'), isNotNull);
+      expect(validator.validateEmail('mahasiswa@unhas.ac.id'), isNull);
+
+      expect(validator.validatePassword('12345'), isNotNull);
+      expect(validator.validatePassword('aman1234'), isNull);
+
+      // Kebijakan sandi kuat saat registrasi
+      expect(validator.validateStrongPassword('12345678'), isNotNull);
+      expect(validator.validateStrongPassword('Password'), isNotNull);
+      expect(validator.validateStrongPassword('lemah1234'), isNotNull);
+      expect(validator.validateStrongPassword('Password123'), isNotNull);
+      expect(validator.validateStrongPassword('BagiTiga2026'), isNull);
+
+      final report = validator.evaluatePasswordStrength('BagiTiga2026!');
+      expect(report.meetsPolicy, isTrue);
+      expect(report.score, 4);
+
+      expect(validator.validateFullName('A'), isNotNull);
+      expect(validator.validateFullName('12345'), isNotNull);
+      expect(validator.validateFullName('Tsaqif Ausaf'), isNull);
+
+      expect(
+        AppAuthException.fromFirebaseCode('email-not-verified').message,
+        contains('belum terverifikasi'),
+      );
+      expect(
+        AppAuthException.fromFirebaseCode('popup-closed-by-user').message,
+        contains('dibatalkan'),
+      );
+    });
+
+    test('Multi-currency manual rate tetap menjamin selisih pembulatan Rp 0',
+        () {
+      final cubit = BillSplitCubit(
+        apiRepository: OpenSourceApiRepository(),
+        settlementRepository: BillSettlementRepository(),
+      );
+
+      cubit.initializeDraft(members: members);
+      cubit.updateManualExchangeRate(16250.0);
+      cubit.addDraftItem(name: 'SaaS Shared Seat', qty: 1, unitPriceOrigin: 10);
+      cubit.updateHeaderAndCharges(
+        title: 'Patungan Cursor USD',
+        taxOrigin: 1.0,
+        discountOrigin: 0.5,
+      );
+
+      final loaded = cubit.state as BillLoaded;
+      expect(loaded.exchangeRate, 16250.0);
+      expect(loaded.roundingDifferenceIdr, 0.0);
+      expect(loaded.sumOfParticipantTotalsIdr, loaded.grandTotalIdr);
+    });
+
+    test('buildShareableBillSummary menghasilkan teks rincian siap salin ke chat',
+        () {
+      final repo = BillSettlementRepository();
+      final bill = BillModel(
+        billId: 'b_share',
+        groupId: 'g1',
+        creatorUid: 'u_andi',
+        title: 'Nongkrong Kopi',
+        currencyCode: 'IDR',
+        exchangeRate: 1.0,
+        rateDate: now,
+        subtotalIdr: 60000,
+        taxAmountIdr: 0,
+        serviceAmountIdr: 0,
+        discountAmountIdr: 0,
+        grandTotalIdr: 60000,
+        status: BillStatus.open,
+        createdAt: now,
+      );
+
+      final rich = RichBillDetail(
+        bill: bill,
+        creator: members[0],
+        items: const [],
+        assignmentsByItem: const {},
+        participants: [
+          ParticipantWithProfile(
+            participant: const BillParticipantModel(
+              participantId: 'p1',
+              billId: 'b_share',
+              debtorUid: 'u_andi',
+              itemsSubtotalIdr: 30000,
+              taxShareIdr: 0,
+              serviceShareIdr: 0,
+              discountShareIdr: 0,
+              totalDueIdr: 30000,
+              paymentStatus: PaymentStatus.paid,
+            ),
+            user: members[0],
+            assignedItems: const [],
+          ),
+          ParticipantWithProfile(
+            participant: const BillParticipantModel(
+              participantId: 'p2',
+              billId: 'b_share',
+              debtorUid: 'u_budi',
+              itemsSubtotalIdr: 30000,
+              taxShareIdr: 0,
+              serviceShareIdr: 0,
+              discountShareIdr: 0,
+              totalDueIdr: 30000,
+              paymentStatus: PaymentStatus.unpaid,
+            ),
+            user: members[1],
+            assignedItems: const [],
+          ),
+        ],
+      );
+
+      final summary = repo.buildShareableBillSummary(rich);
+      expect(summary, contains('BagiTigaKan — Nongkrong Kopi'));
+      expect(summary, contains('Andi Pratama'));
+      expect(summary, contains('Budi Santoso: Rp 30.000 (Belum Bayar)'));
+      expect(summary, contains('÷ split_fairly(n)'));
+    });
+
+    testWidgets(
+      'Widget test: CodeShowcaseScreen & identitas BagiTigaKan render tanpa error',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const CodeShowcaseScreen(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Bukti Kode & 6 Syarat Minimum'), findsOneWidget);
+        expect(find.byType(BagiTigaKanLogo), findsOneWidget);
+        expect(find.textContaining('Anggota 1'), findsOneWidget);
+      },
+    );
+
+    test(
+      'Serialisasi AppUser.paymentInfo & BillParticipantModel.paymentMethod tersimpan utuh',
+      () {
+        final user = AppUser(
+          uid: 'u_rek',
+          fullName: 'Andi Pratama',
+          email: 'andi@gmail.com',
+          photoUrl: '',
+          paymentInfo: 'BCA 1234567890 a.n. Andi',
+          createdAt: now,
+        );
+        final roundTripUser = AppUser.fromMap(user.toMap(), docId: user.uid);
+        expect(roundTripUser.paymentInfo, 'BCA 1234567890 a.n. Andi');
+        expect(
+          roundTripUser.copyWith(paymentInfo: 'GoPay 08123456789').paymentInfo,
+          'GoPay 08123456789',
+        );
+
+        const part = BillParticipantModel(
+          participantId: 'p_qris',
+          billId: 'b1',
+          debtorUid: 'u_budi',
+          itemsSubtotalIdr: 45000,
+          taxShareIdr: 4500,
+          serviceShareIdr: 0,
+          discountShareIdr: 0,
+          totalDueIdr: 49500,
+          paymentStatus: PaymentStatus.pending,
+          paymentMethod: 'QRIS',
+        );
+        final roundTripPart = BillParticipantModel.fromMap(part.toMap());
+        expect(roundTripPart.paymentMethod, 'QRIS');
+        expect(roundTripPart.paymentStatus, PaymentStatus.pending);
+      },
+    );
   });
 }

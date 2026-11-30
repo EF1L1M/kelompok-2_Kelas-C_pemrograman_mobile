@@ -247,7 +247,7 @@ class BillSettlementRepository {
         final creator = userMap[bill.creatorUid] ??
             AppUser(
               uid: bill.creatorUid,
-              fullName: 'Penalang',
+              fullName: 'Yang Bayar Dulu',
               email: '-',
               photoUrl: '',
               createdAt: bill.createdAt,
@@ -536,7 +536,7 @@ class BillSettlementRepository {
       // Kirim notifikasi ke debitur yang belum berstatus paid selain pembuat tagihan
       final creatorDoc = await _usersCol.doc(finalBill.creatorUid).get();
       final creatorName =
-          (creatorDoc.data()?['full_name'] as String?) ?? 'Penalang';
+          (creatorDoc.data()?['full_name'] as String?) ?? 'Yang Bayar Dulu';
 
       for (final part in participants) {
         if (part.debtorUid != finalBill.creatorUid &&
@@ -548,8 +548,8 @@ class BillSettlementRepository {
             groupId: finalBill.groupId,
             type: NotifType.newBill,
             message: isEdit
-                ? 'Tagihan "${finalBill.title}" diperbarui oleh $creatorName. Bagian Anda: ${part.totalDueIdr.toRupiah()}.'
-                : 'Tagihan baru "${finalBill.title}" dibuat oleh $creatorName. Bagian Anda: ${part.totalDueIdr.toRupiah()}.',
+                ? 'Tagihan "${finalBill.title}" diperbarui $creatorName. Bagianmu: ${part.totalDueIdr.toRupiah()}.'
+                : 'Tagihan baru "${finalBill.title}" dari $creatorName. Bagianmu: ${part.totalDueIdr.toRupiah()}.',
           );
         }
       }
@@ -565,6 +565,7 @@ class BillSettlementRepository {
     required String groupId,
     required String billId,
     required String debtorUid,
+    String paymentMethod = 'Transfer Bank',
   }) async {
     try {
       final billRef = _groupsCol.doc(groupId).collection('bills').doc(billId);
@@ -577,7 +578,7 @@ class BillSettlementRepository {
       if (!partSnap.exists || partSnap.data() == null) {
         throw const AppAuthException(
           code: 'not-participant',
-          message: 'Anda tidak terdaftar sebagai peserta pada tagihan ini.',
+          message: 'Kamu tidak terdaftar sebagai peserta di tagihan ini.',
         );
       }
 
@@ -585,10 +586,12 @@ class BillSettlementRepository {
           BillParticipantModel.fromMap(partSnap.data()!, docId: partSnap.id);
       if (current.paymentStatus == PaymentStatus.paid) return;
 
+      final trimmedMethod = paymentMethod.trim();
       final now = DateTime.now().toIso8601String();
       final batch = _firestore.batch();
       batch.update(partRef, {
         'payment_status': PaymentStatus.pending.name,
+        'payment_method': trimmedMethod,
         'claimed_at': now,
       });
       batch.update(billRef, {
@@ -600,6 +603,8 @@ class BillSettlementRepository {
       final debtorDoc = await _usersCol.doc(debtorUid).get();
       final debtorName =
           (debtorDoc.data()?['full_name'] as String?) ?? 'Anggota';
+      final methodNote =
+          trimmedMethod.isNotEmpty ? ' via $trimmedMethod' : '';
 
       await _createAndDispatchNotification(
         receiverUid: bill.creatorUid,
@@ -608,7 +613,7 @@ class BillSettlementRepository {
         groupId: bill.groupId,
         type: NotifType.pending,
         message:
-            '$debtorName menandai "Sudah Bayar" sebesar ${current.totalDueIdr.toRupiah()} pada tagihan "${bill.title}". Mohon verifikasi.',
+            '$debtorName sudah konfirmasi bayar ${current.totalDueIdr.toRupiah()}$methodNote untuk "${bill.title}". Cek dulu ya!',
       );
     } on AppAuthException {
       rethrow;
@@ -635,7 +640,7 @@ class BillSettlementRepository {
         throw const AppAuthException(
           code: 'permission-denied',
           message:
-              'Hanya pembuat tagihan (penalang) yang dapat memverifikasi atau menolak pelunasan.',
+              'Hanya yang bayar dulu yang bisa menandai lunas atau menolak konfirmasi pembayaran.',
         );
       }
 
@@ -670,7 +675,7 @@ class BillSettlementRepository {
 
       final creatorDoc = await _usersCol.doc(requesterUid).get();
       final creatorName =
-          (creatorDoc.data()?['full_name'] as String?) ?? 'Penalang';
+          (creatorDoc.data()?['full_name'] as String?) ?? 'Yang Bayar Dulu';
 
       await _createAndDispatchNotification(
         receiverUid: debtorUid,
@@ -679,8 +684,8 @@ class BillSettlementRepository {
         groupId: bill.groupId,
         type: isApproved ? NotifType.verified : NotifType.rejected,
         message: isApproved
-            ? 'Pembayaran Anda sebesar ${current.totalDueIdr.toRupiah()} pada "${bill.title}" telah diverifikasi LUNAS oleh $creatorName!'
-            : 'Klaim pembayaran Anda (${current.totalDueIdr.toRupiah()}) pada "${bill.title}" ditolak oleh $creatorName. Silakan periksa bukti transfer dan klaim ulang.',
+            ? 'Pembayaranmu sebesar ${current.totalDueIdr.toRupiah()} untuk "${bill.title}" sudah ditandai LUNAS oleh $creatorName!'
+            : 'Konfirmasi bayarmu (${current.totalDueIdr.toRupiah()}) untuk "${bill.title}" ditolak $creatorName. Cek lagi bukti transfer lalu kirim ulang ya.',
       );
     } on AppAuthException {
       rethrow;
@@ -739,7 +744,7 @@ class BillSettlementRepository {
 
       final creatorDoc = await _usersCol.doc(requesterUid).get();
       final creatorName =
-          (creatorDoc.data()?['full_name'] as String?) ?? 'Penalang';
+          (creatorDoc.data()?['full_name'] as String?) ?? 'Yang Bayar Dulu';
 
       await _createAndDispatchNotification(
         receiverUid: targetDebtorUid,
@@ -748,7 +753,7 @@ class BillSettlementRepository {
         groupId: bill.groupId,
         type: NotifType.reminder,
         message:
-            'Pengingat ramah dari $creatorName: Tagihan "${bill.title}" sebesar ${part.totalDueIdr.toRupiah()} masih menunggu pelunasan.',
+            'Pengingat ramah dari $creatorName: tagihan "${bill.title}" sebesar ${part.totalDueIdr.toRupiah()} masih menunggu pembayaranmu ya.',
       );
     } on AppAuthException {
       rethrow;
@@ -875,5 +880,43 @@ class BillSettlementRepository {
       createdAt: DateTime.now(),
     );
     await docRef.set(notif.toMap());
+  }
+
+  /// Menyusun teks ringkasan tagihan yang rapi & siap ditempel ke WhatsApp/chat
+  String buildShareableBillSummary(RichBillDetail detail) {
+    final bill = detail.bill;
+    final buffer = StringBuffer()
+      ..writeln('🧾 *BagiTigaKan — ${bill.title}*')
+      ..writeln('Yang Bayar Dulu: ${detail.creator.fullName}')
+      ..writeln('Total Struk: ${bill.grandTotalIdr.toRupiah()}');
+
+    if (bill.currencyCode != 'IDR') {
+      buffer.writeln(
+        'Kurs terkunci: 1 ${bill.currencyCode} = ${bill.exchangeRate.toRupiah()}',
+      );
+    }
+
+    buffer
+      ..writeln('Status: ${bill.status == BillStatus.settled ? "SEMUA LUNAS ✅" : "MENUNGGU PEMBAYARAN ⏳"}')
+      ..writeln('')
+      ..writeln('*Rincian Patungan:*');
+
+    for (final p in detail.participants) {
+      final isCreator = p.user.uid == bill.creatorUid;
+      final statusTag = switch (p.participant.paymentStatus) {
+        PaymentStatus.paid => isCreator ? 'Yang Bayar Dulu ✅' : 'Lunas ✅',
+        PaymentStatus.pending => 'Menunggu Dicek ⏳',
+        PaymentStatus.rejected => 'Ditolak ❌',
+        PaymentStatus.unpaid => 'Belum Bayar',
+      };
+      buffer.writeln(
+        '• ${p.user.fullName}: ${p.participant.totalDueIdr.toRupiah()} ($statusTag)',
+      );
+    }
+
+    buffer
+      ..writeln('')
+      ..write('Dihitung adil hingga Rp 0 via BagiTigaKan (÷ split_fairly(n))');
+    return buffer.toString();
   }
 }

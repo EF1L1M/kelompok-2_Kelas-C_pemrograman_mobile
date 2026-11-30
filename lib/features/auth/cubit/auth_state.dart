@@ -16,7 +16,7 @@ final class AuthInitial extends AuthState {
 
 final class AuthLoading extends AuthState {
   final String message;
-  const AuthLoading([this.message = 'Memverifikasi kredensial...']);
+  const AuthLoading([this.message = 'Memeriksa akunmu...']);
 }
 
 final class AuthAuthenticated extends AuthState {
@@ -26,6 +26,20 @@ final class AuthAuthenticated extends AuthState {
   const AuthAuthenticated({
     required this.user,
     required this.fcmToken,
+  });
+}
+
+/// Status akun yang sudah terdaftar di Firebase Auth, namun alamat emailnya
+/// belum diverifikasi via tautan email (Email Verification Gate).
+final class AuthEmailUnverified extends AuthState {
+  final String uid;
+  final String email;
+  final String fullName;
+
+  const AuthEmailUnverified({
+    required this.uid,
+    required this.email,
+    required this.fullName,
   });
 }
 

@@ -53,16 +53,16 @@ exports.onNotificationCreated = functions.firestore
 
     const titleMap = {
       new_bill: "Tagihan Patungan Baru",
-      pending: "Klaim Pembayaran Masuk",
-      reminder: "Pengingat Tagihan (Nudge)",
-      verified: "Pembayaran Diverifikasi Lunas!",
-      rejected: "Klaim Pembayaran Ditolak",
+      pending: "Konfirmasi Pembayaran Masuk",
+      reminder: "Pengingat Tagihan Ramah",
+      verified: "Pembayaran Sudah Lunas!",
+      rejected: "Konfirmasi Pembayaran Ditolak",
     };
 
     const messagePayload = {
       notification: {
         title: titleMap[notif.type] || "BagiTigaKan",
-        body: notif.message || "Ada pembaruan pada tagihan grup Anda.",
+        body: notif.message || "Ada pembaruan tagihan di grupmu.",
       },
       data: {
         notif_id: context.params.notifId,

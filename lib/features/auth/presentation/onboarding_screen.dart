@@ -19,21 +19,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   static const List<Map<String, dynamic>> _slides = [
     {
       'icon': Icons.document_scanner_rounded,
-      'badge': 'Scan Struk & Kurs Otomatis',
-      'title': 'Foto struknya,\nbiar kami bacakan.',
+      'badge': 'Catat Struk & Kurs Otomatis',
+      'title': 'Catat atau pindai struk,\nkurs otomatis.',
       'desc':
-          'Ekstrak item pesanan langsung dari struk nongkrong atau liburan luar negeri, lalu konversi otomatis ke Rupiah tanpa hitung manual.',
+          'Isi cepat dari contoh struk atau catat menu nongkrong dan liburan luar negeri, lalu ubah otomatis ke Rupiah tanpa hitung manual.',
       'blobBg': AppTheme.sageWash,
       'accent': AppTheme.primaryEmerald,
       'pillA': 'USD → IDR',
-      'pillB': 'Smart OCR',
+      'pillB': 'Scan Struk',
     },
     {
       'icon': Icons.pie_chart_outline_rounded,
       'badge': 'Adil Tanpa Selisih Rp 0',
       'title': 'Bagi sesuai porsi,\nbukan pukul rata.',
       'desc':
-          'Cukup tandai siapa pesan apa. Pajak restoran (PB1), biaya layanan, dan diskon promo otomatis terbagi proporsional tanpa selisih.',
+          'Cukup tandai siapa pesan apa. Pajak restoran (PB1), biaya layanan, dan diskon promo otomatis terbagi sesuai porsi tanpa selisih.',
       'blobBg': AppTheme.apricotWash,
       'accent': AppTheme.terracotta,
       'pillA': 'PB1 10%',
@@ -41,20 +41,26 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     },
     {
       'icon': Icons.notifications_active_outlined,
-      'badge': 'Pelunasan Real-Time',
+      'badge': 'Pelunasan Langsung',
       'title': 'Ingatkan teman\ntanpa rasa canggung.',
       'desc':
-          'Pantau siapa yang sudah transfer atau menunggu verifikasi secara langsung, dan kirim pengingat ramah cukup dengan satu ketukan.',
+          'Pantau siapa yang sudah transfer atau menunggu dicek secara langsung, dan kirim pengingat ramah cukup dengan satu ketukan.',
       'blobBg': AppTheme.butterWash,
       'accent': AppTheme.honeyAmber,
       'pillA': 'Lunas!',
-      'pillB': 'Nudge Ramah',
+      'pillB': 'Pengingat Ramah',
     },
   ];
 
   void _finishOnboarding() {
     context.read<AuthCubit>().completeOnboarding();
     context.go('/login');
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 
   @override
@@ -65,9 +71,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Scaffold(
       backgroundColor: AppTheme.warmCream,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-          child: Column(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+              child: Column(
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -261,6 +270,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 ),
               ),
             ],
+          ),
+        ),
           ),
         ),
       ),

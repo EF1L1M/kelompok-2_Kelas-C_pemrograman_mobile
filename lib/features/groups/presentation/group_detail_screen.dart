@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/exceptions/auth_exception.dart';
 import '../../../core/extensions/format_extensions.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/form_validator_mixin.dart';
 import '../../../core/widgets/patungin_patterns.dart';
 import '../../../models/erd_models.dart';
 import '../../../repositories/bill_settlement_repository.dart';
@@ -23,8 +24,43 @@ class GroupDetailScreen extends StatefulWidget {
   State<GroupDetailScreen> createState() => _GroupDetailScreenState();
 }
 
-class _GroupDetailScreenState extends State<GroupDetailScreen> {
+class _GroupDetailScreenState extends State<GroupDetailScreen>
+    with FormValidatorMixin {
   String _statusFilter = 'all'; // all | open | settled
+
+  late Stream<GroupModel?> _groupStream;
+  late Stream<List<GroupMemberProfile>> _membersStream;
+  late Stream<List<BillModel>> _billsStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _initStreams();
+  }
+
+  @override
+  void didUpdateWidget(covariant GroupDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.groupId != widget.groupId) {
+      _initStreams();
+    }
+  }
+
+  void _initStreams() {
+    final groupRepo = context.read<GroupRepository>();
+    final settlementRepo = context.read<BillSettlementRepository>();
+    _groupStream = groupRepo.watchGroup(widget.groupId);
+    _membersStream = groupRepo.watchGroupMembersWithProfiles(widget.groupId);
+    _billsStream = settlementRepo.watchGroupBills(widget.groupId);
+  }
+
+  void _safeGoBack(BuildContext context) {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/home');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,11 +69,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    final groupRepo = context.read<GroupRepository>();
     final settlementRepo = context.read<BillSettlementRepository>();
 
     return StreamBuilder<GroupModel?>(
-      stream: groupRepo.watchGroup(widget.groupId),
+      stream: _groupStream,
       builder: (context, groupSnap) {
         if (groupSnap.hasError) {
           return Scaffold(
@@ -59,10 +94,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                       ),
                     ),
                     const SizedBox(height: 18),
-                    Text(
-                      'Kamu belum terdaftar di grup ini atau terjadi kesalahan (${groupSnap.error}).',
+                    const Text(
+                      'Kamu belum terdaftar di grup ini atau grup tidak lagi dapat diakses.',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
                         color: AppTheme.darkSlate,
@@ -111,7 +146,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         final groupPalette = PatunginPalette.forKey(group.groupId);
 
         return StreamBuilder<List<GroupMemberProfile>>(
-          stream: groupRepo.watchGroupMembersWithProfiles(widget.groupId),
+          stream: _membersStream,
           builder: (context, membersSnap) {
             final members = membersSnap.data ?? const [];
             final myProfile =
@@ -132,7 +167,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                 ),
               ),
               body: StreamBuilder<List<BillModel>>(
-                stream: settlementRepo.watchGroupBills(widget.groupId),
+                stream: _billsStream,
                 builder: (context, snapshot) {
                   final allBills = snapshot.data ?? const [];
                   final filteredBills = allBills.where((b) {
@@ -156,7 +191,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                     (acc, b) => acc + b.grandTotalIdr,
                   );
 
-                  return CustomScrollView(
+                  return Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 780),
+                      child: CustomScrollView(
                     slivers: [
                       // 1. Header Gelombang Organik dengan Identitas Warna Grup
                       SliverToBoxAdapter(
@@ -192,7 +230,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                                           icon: const Icon(
                                             Icons.arrow_back_rounded,
                                           ),
-                                          onPressed: () => context.pop(),
+                                          onPressed: () => _safeGoBack(context),
                                         ),
                                         const Spacer(),
                                         DashedCouponChip(
@@ -214,36 +252,69 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                                             );
                                           },
                                         ),
-                                        if (isAdmin) ...[
-                                          const SizedBox(width: 6),
-                                          PopupMenuButton<String>(
-                                            tooltip: 'Pengaturan Grup',
-                                            icon: CircleAvatar(
-                                              radius: 19,
-                                              backgroundColor: AppTheme
-                                                  .paperWhite
-                                                  .withValues(alpha: 0.8),
-                                              child: const Icon(
-                                                Icons.more_horiz_rounded,
-                                                color: AppTheme.darkSlate,
+                                        const SizedBox(width: 6),
+                                        PopupMenuButton<String>(
+                                          tooltip: 'Opsi Grup',
+                                          icon: CircleAvatar(
+                                            radius: 19,
+                                            backgroundColor: AppTheme
+                                                .paperWhite
+                                                .withValues(alpha: 0.8),
+                                            child: const Icon(
+                                              Icons.more_horiz_rounded,
+                                              color: AppTheme.darkSlate,
+                                            ),
+                                          ),
+                                          onSelected: (value) {
+                                            if (value == 'share_link') {
+                                              final link =
+                                                  'https://bagitigakan.web.app/join/${group.inviteCode}';
+                                              Clipboard.setData(
+                                                ClipboardData(text: link),
+                                              );
+                                              ScaffoldMessenger.of(context)
+                                                  .showSnackBar(
+                                                SnackBar(
+                                                  content: Text(
+                                                    'Tautan undangan disalin: $link',
+                                                  ),
+                                                  backgroundColor:
+                                                      AppTheme.primaryEmerald,
+                                                ),
+                                              );
+                                            } else if (value == 'edit') {
+                                              _showEditGroupDialog(
+                                                context,
+                                                group,
+                                                currentUser.uid,
+                                              );
+                                            } else if (value == 'delete') {
+                                              _showDeleteGroupConfirmation(
+                                                context,
+                                                group,
+                                                currentUser.uid,
+                                              );
+                                            } else if (value == 'leave') {
+                                              _showLeaveGroupConfirmation(
+                                                context,
+                                                group,
+                                                currentUser.uid,
+                                              );
+                                            }
+                                          },
+                                          itemBuilder: (context) => [
+                                            const PopupMenuItem(
+                                              value: 'share_link',
+                                              child: ListTile(
+                                                leading: Icon(Icons.link_rounded),
+                                                title: Text(
+                                                  'Salin Tautan Undangan',
+                                                ),
+                                                contentPadding: EdgeInsets.zero,
+                                                dense: true,
                                               ),
                                             ),
-                                            onSelected: (value) {
-                                              if (value == 'edit') {
-                                                _showEditGroupDialog(
-                                                  context,
-                                                  group,
-                                                  currentUser.uid,
-                                                );
-                                              } else if (value == 'delete') {
-                                                _showDeleteGroupConfirmation(
-                                                  context,
-                                                  group,
-                                                  currentUser.uid,
-                                                );
-                                              }
-                                            },
-                                            itemBuilder: (context) => [
+                                            if (isAdmin) ...[
                                               const PopupMenuItem(
                                                 value: 'edit',
                                                 child: ListTile(
@@ -278,9 +349,29 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                                                   dense: true,
                                                 ),
                                               ),
-                                            ],
-                                          ),
-                                        ],
+                                            ] else
+                                              const PopupMenuItem(
+                                                value: 'leave',
+                                                child: ListTile(
+                                                  leading: Icon(
+                                                    Icons.exit_to_app_rounded,
+                                                    color:
+                                                        AppTheme.statusRejected,
+                                                  ),
+                                                  title: Text(
+                                                    'Keluar dari Grup',
+                                                    style: TextStyle(
+                                                      color: AppTheme
+                                                          .statusRejected,
+                                                    ),
+                                                  ),
+                                                  contentPadding:
+                                                      EdgeInsets.zero,
+                                                  dense: true,
+                                                ),
+                                              ),
+                                          ],
+                                        ),
                                       ],
                                     ),
                                     const SizedBox(height: 16),
@@ -316,7 +407,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                                               const SizedBox(height: 3),
                                               Text(
                                                 group.description.isEmpty
-                                                    ? 'Ruang patungan bareng lingkaranmu'
+                                                    ? 'Ruang patungan bareng teman'
                                                     : group.description,
                                                 style: const TextStyle(
                                                   fontSize: 13,
@@ -408,7 +499,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                                         ),
                                         Expanded(
                                           child: _EditorialStat(
-                                            label: 'Utang Kamu',
+                                            label: 'Harus Dibayar',
                                             value: groupBalance.totalYouOweIdr
                                                 .toRupiah(),
                                             valueColor: AppTheme.terracotta,
@@ -423,7 +514,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                                         ),
                                         Expanded(
                                           child: _EditorialStat(
-                                            label: 'Piutang',
+                                            label: 'Harus Diterima',
                                             value: groupBalance
                                                 .totalOwedToYouIdr
                                                 .toRupiah(),
@@ -453,7 +544,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                                     MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(
-                                    'Jejak Tagihan (${filteredBills.length})',
+                                    'Daftar Tagihan (${filteredBills.length})',
                                     style: const TextStyle(
                                       fontSize: 17,
                                       fontWeight: FontWeight.w900,
@@ -564,6 +655,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                           ),
                         ),
                     ],
+                  ),
+                    ),
                   );
                 },
               ),
@@ -667,24 +760,14 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                             Icons.person_remove_rounded,
                             color: AppTheme.statusRejected,
                           ),
-                          onPressed: () async {
+                          onPressed: () {
                             Navigator.pop(ctx);
-                            try {
-                              await groupRepo.removeMemberFromGroup(
-                                groupId: group.groupId,
-                                requesterUid: currentUid,
-                                targetUserUid: m.user.uid,
-                              );
-                            } on AppAuthException catch (e) {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(e.message),
-                                    backgroundColor: AppTheme.statusRejected,
-                                  ),
-                                );
-                              }
-                            }
+                            _confirmRemoveMember(
+                              context,
+                              group: group,
+                              targetMember: m,
+                              requesterUid: currentUid,
+                            );
                           },
                         )
                       : null,
@@ -721,7 +804,17 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                     ElevatedButton(
                       onPressed: () async {
                         final email = emailCtrl.text.trim();
-                        if (email.isEmpty) return;
+                        final emailError =
+                            validateEmail(email, blockDisposable: false);
+                        if (emailError != null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(emailError),
+                              backgroundColor: AppTheme.statusRejected,
+                            ),
+                          );
+                          return;
+                        }
                         Navigator.pop(ctx);
                         try {
                           final addedUser = await groupRepo.addMemberByEmail(
@@ -748,6 +841,15 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                               ),
                             );
                           }
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Gagal menambahkan anggota: $e'),
+                                backgroundColor: AppTheme.statusRejected,
+                              ),
+                            );
+                          }
                         }
                       },
                       child: const Text('Tambah'),
@@ -762,6 +864,138 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     );
   }
 
+  void _confirmRemoveMember(
+    BuildContext context, {
+    required GroupModel group,
+    required GroupMemberProfile targetMember,
+    required String requesterUid,
+  }) {
+    final groupRepo = context.read<GroupRepository>();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Keluarkan Anggota?'),
+        content: Text(
+          'Yakin mau mengeluarkan ${targetMember.user.fullName} dari grup "${group.groupName}"?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.statusRejected,
+            ),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              try {
+                await groupRepo.removeMemberFromGroup(
+                  groupId: group.groupId,
+                  requesterUid: requesterUid,
+                  targetUserUid: targetMember.user.uid,
+                );
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        '${targetMember.user.fullName} telah dikeluarkan dari grup.',
+                      ),
+                      backgroundColor: AppTheme.primaryEmerald,
+                    ),
+                  );
+                }
+              } on AppAuthException catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(e.message),
+                      backgroundColor: AppTheme.statusRejected,
+                    ),
+                  );
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Gagal mengeluarkan anggota: $e'),
+                      backgroundColor: AppTheme.statusRejected,
+                    ),
+                  );
+                }
+              }
+            },
+            child: const Text('Ya, Keluarkan'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showLeaveGroupConfirmation(
+    BuildContext context,
+    GroupModel group,
+    String userUid,
+  ) {
+    final groupRepo = context.read<GroupRepository>();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Keluar dari Grup?'),
+        content: Text(
+          'Kamu yakin mau keluar dari grup "${group.groupName}"? Kamu masih bisa bergabung lagi nanti pakai kode undangan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.statusRejected,
+            ),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              try {
+                await groupRepo.leaveGroup(
+                  groupId: group.groupId,
+                  userUid: userUid,
+                );
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Kamu sudah keluar dari "${group.groupName}".'),
+                    ),
+                  );
+                  context.go('/home');
+                }
+              } on AppAuthException catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(e.message),
+                      backgroundColor: AppTheme.statusRejected,
+                    ),
+                  );
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Gagal keluar dari grup: $e'),
+                      backgroundColor: AppTheme.statusRejected,
+                    ),
+                  );
+                }
+              }
+            },
+            child: const Text('Ya, Keluar'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showEditGroupDialog(
     BuildContext context,
     GroupModel group,
@@ -770,23 +1004,35 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     final nameCtrl = TextEditingController(text: group.groupName);
     final descCtrl = TextEditingController(text: group.description);
 
+    final formKey = GlobalKey<FormState>();
+
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Ubah Informasi Grup'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(labelText: 'Nama Grup'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: descCtrl,
-              decoration: const InputDecoration(labelText: 'Deskripsi Grup'),
-            ),
-          ],
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: nameCtrl,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Nama Grup'),
+                validator: (v) {
+                  if (v == null || v.trim().length < 3) {
+                    return 'Nama grup minimal 3 karakter.';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: descCtrl,
+                decoration: const InputDecoration(labelText: 'Deskripsi Grup'),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -795,13 +1041,16 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
           ),
           ElevatedButton(
             onPressed: () async {
+              if (!(formKey.currentState?.validate() ?? false)) return;
+              final newName = nameCtrl.text.trim();
+              final newDesc = descCtrl.text.trim();
               Navigator.pop(ctx);
               try {
                 await context.read<GroupRepository>().updateGroupInfo(
                       groupId: group.groupId,
                       requesterUid: requesterUid,
-                      newName: nameCtrl.text,
-                      newDescription: descCtrl.text,
+                      newName: newName,
+                      newDescription: newDesc,
                     );
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -1085,7 +1334,7 @@ class _TimelineReceiptTile extends StatelessWidget {
                               borderRadius: BorderRadius.circular(14),
                             ),
                             child: Text(
-                              isCreator ? 'Kamu yang talangi' : 'Ikut patungan',
+                              isCreator ? 'Kamu yang bayar dulu' : 'Ikut patungan',
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,

@@ -51,6 +51,8 @@ class _RegisterScreenState extends State<RegisterScreen>
         switch (state) {
           case AuthAuthenticated():
             context.go('/home');
+          case AuthEmailUnverified():
+            context.go('/verify-email');
           case AuthError(:final message):
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
@@ -199,10 +201,12 @@ class _RegisterScreenState extends State<RegisterScreen>
                               obscureText: _obscurePassword,
                               textInputAction: TextInputAction.next,
                               autofillHints: const [AutofillHints.newPassword],
-                              validator: validatePassword,
+                              validator: validateStrongPassword,
+                              onChanged: (_) => setState(() {}),
                               decoration: InputDecoration(
-                                hintText: 'Minimal 6 karakter',
-                                prefixIcon: const Icon(Icons.lock_outline_rounded),
+                                hintText: 'Min. 8 karakter (A-Z, a-z, 0-9)',
+                                prefixIcon:
+                                    const Icon(Icons.lock_outline_rounded),
                                 suffixIcon: IconButton(
                                   icon: Icon(
                                     _obscurePassword
@@ -214,6 +218,10 @@ class _RegisterScreenState extends State<RegisterScreen>
                                   ),
                                 ),
                               ),
+                            ),
+                            const SizedBox(height: 10),
+                            _buildPasswordStrengthCard(
+                              evaluatePasswordStrength(_passwordController.text),
                             ),
                             const SizedBox(height: 16),
                             const Text(
@@ -255,7 +263,7 @@ class _RegisterScreenState extends State<RegisterScreen>
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 26),
+                            const SizedBox(height: 22),
                             ElevatedButton.icon(
                               onPressed: isLoading ? null : _submitRegister,
                               icon: isLoading
@@ -271,11 +279,85 @@ class _RegisterScreenState extends State<RegisterScreen>
                               label: Text(
                                 isLoading
                                     ? 'Mendaftarkan Akun...'
-                                    : 'Daftar & Mulai Patungan',
+                                    : 'Daftar & Kirim Verifikasi Email',
                               ),
                             ),
-                            const SizedBox(height: 20),
-                            const DashedDivider(),
+                            const SizedBox(height: 10),
+                            const Text(
+                              'Kami akan mengirim tautan verifikasi ke email aktifmu sebelum akun bisa dipakai.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppTheme.mutedInk,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            const Row(
+                              children: [
+                                Expanded(child: DashedDivider()),
+                                Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 12),
+                                  child: Text(
+                                    'atau',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.mutedInk,
+                                    ),
+                                  ),
+                                ),
+                                Expanded(child: DashedDivider()),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                backgroundColor: AppTheme.paperWhite,
+                                foregroundColor: AppTheme.darkSlate,
+                                side: const BorderSide(
+                                  color: AppTheme.softBorder,
+                                  width: 1.3,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                  horizontal: 18,
+                                ),
+                              ),
+                              onPressed: isLoading
+                                  ? null
+                                  : () => context
+                                      .read<AuthCubit>()
+                                      .signInWithGoogle(),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    width: 22,
+                                    height: 22,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.sageWash,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: const Text(
+                                      'G',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 14,
+                                        color: AppTheme.primaryEmerald,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  const Text(
+                                    'Daftar Cepat dengan Google',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                             const SizedBox(height: 14),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.center,
@@ -303,6 +385,115 @@ class _RegisterScreenState extends State<RegisterScreen>
           ),
         );
       },
+    );
+  }
+
+  Widget _buildPasswordStrengthCard(PasswordStrengthReport report) {
+    final bool hasInput = _passwordController.text.isNotEmpty;
+    final Color barColor = !hasInput
+        ? AppTheme.softBorder
+        : switch (report.score) {
+            <= 1 => AppTheme.statusRejected,
+            2 => AppTheme.honeyAmber,
+            3 => AppTheme.secondaryTeal,
+            _ => AppTheme.primaryEmerald,
+          };
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppTheme.paperWhite,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.softBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Text(
+                'Kekuatan Sandi',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.mutedInk,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                hasInput ? report.label : 'Belum diisi',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: hasInput ? barColor : AppTheme.mutedInk,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 7),
+          Row(
+            children: List.generate(4, (i) {
+              final active = hasInput && i < report.score;
+              return Expanded(
+                child: Container(
+                  height: 5,
+                  margin: EdgeInsets.only(right: i < 3 ? 5 : 0),
+                  decoration: BoxDecoration(
+                    color: active ? barColor : AppTheme.warmSand,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              );
+            }),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            children: [
+              _rulePill('Min. 8 karakter', report.hasMinLength),
+              _rulePill('Huruf besar (A-Z)', report.hasUppercase),
+              _rulePill('Huruf kecil (a-z)', report.hasLowercase),
+              _rulePill('Angka (0-9)', report.hasDigit),
+            ],
+          ),
+          if (hasInput && !report.isNotCommon) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Kata sandi ini terlalu umum dipakai. Coba kombinasi yang lebih unik ya.',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.statusRejected,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _rulePill(String label, bool passed) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          passed
+              ? Icons.check_circle_rounded
+              : Icons.radio_button_unchecked_rounded,
+          size: 14,
+          color: passed ? AppTheme.primaryEmerald : AppTheme.mutedInk,
+        ),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: passed ? FontWeight.w700 : FontWeight.w500,
+            color: passed ? AppTheme.primaryEmerald : AppTheme.mutedInk,
+          ),
+        ),
+      ],
     );
   }
 }

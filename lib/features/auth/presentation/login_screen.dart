@@ -53,7 +53,7 @@ class _LoginScreenState extends State<LoginScreen> with FormValidatorMixin {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Masukkan email yang terdaftar di BagiTigaKan untuk menerima tautan pengaturan ulang kata sandi.',
+                'Masukkan email yang terdaftar di BagiTigaKan untuk menerima tautan atur ulang kata sandi.',
                 style: TextStyle(fontSize: 13, color: AppTheme.mutedInk),
               ),
               const SizedBox(height: 14),
@@ -86,7 +86,7 @@ class _LoginScreenState extends State<LoginScreen> with FormValidatorMixin {
                 SnackBar(
                   content: Text(
                     err ??
-                        'Tautan reset kata sandi telah dikirim ke $email (cek log Auth Emulator jika menggunakan emulator lokal).',
+                        'Tautan atur ulang kata sandi sudah dikirim ke $email. Cek kotak masuk atau folder Spam ya.',
                   ),
                   backgroundColor: err != null
                       ? AppTheme.statusRejected
@@ -108,6 +108,8 @@ class _LoginScreenState extends State<LoginScreen> with FormValidatorMixin {
         switch (state) {
           case AuthAuthenticated():
             context.go('/home');
+          case AuthEmailUnverified():
+            context.go('/verify-email');
           case AuthError(:final message):
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
@@ -243,7 +245,7 @@ class _LoginScreenState extends State<LoginScreen> with FormValidatorMixin {
                               onFieldSubmitted: (_) => _submitLogin(),
                               validator: validatePassword,
                               decoration: InputDecoration(
-                                hintText: 'Masukkan kata sandi Anda',
+                                hintText: 'Masukkan kata sandimu',
                                 prefixIcon:
                                     const Icon(Icons.lock_outline_rounded),
                                 suffixIcon: IconButton(
@@ -286,8 +288,73 @@ class _LoginScreenState extends State<LoginScreen> with FormValidatorMixin {
                                     : 'Masuk Sekarang',
                               ),
                             ),
-                            const SizedBox(height: 24),
-                            const DashedDivider(),
+                            const SizedBox(height: 18),
+                            const Row(
+                              children: [
+                                Expanded(child: DashedDivider()),
+                                Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 12),
+                                  child: Text(
+                                    'atau',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.mutedInk,
+                                    ),
+                                  ),
+                                ),
+                                Expanded(child: DashedDivider()),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                backgroundColor: AppTheme.paperWhite,
+                                foregroundColor: AppTheme.darkSlate,
+                                side: const BorderSide(
+                                  color: AppTheme.softBorder,
+                                  width: 1.3,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                  horizontal: 18,
+                                ),
+                              ),
+                              onPressed: isLoading
+                                  ? null
+                                  : () => context
+                                      .read<AuthCubit>()
+                                      .signInWithGoogle(),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    width: 22,
+                                    height: 22,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.sageWash,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: const Text(
+                                      'G',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 14,
+                                        color: AppTheme.primaryEmerald,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  const Text(
+                                    'Lanjutkan dengan Google',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                             const SizedBox(height: 18),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.center,
