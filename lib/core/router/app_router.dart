@@ -12,6 +12,7 @@ import '../../features/groups/presentation/home_screen.dart';
 import '../../features/groups/presentation/join_group_link_screen.dart';
 import '../../features/settlement/presentation/bill_detail_screen.dart';
 import '../../features/settlement/presentation/code_showcase_screen.dart';
+import '../../features/settlement/presentation/debt_ledger_screen.dart';
 import '../../features/settlement/presentation/notification_center_screen.dart';
 import '../../features/split_bill/presentation/create_bill_screen.dart';
 
@@ -146,6 +147,13 @@ class AppRouter {
               groupId: groupId,
               editBillId: editBillId,
             );
+          },
+        ),
+        GoRoute(
+          path: '/groups/:groupId/debts',
+          builder: (context, state) {
+            final groupId = state.pathParameters['groupId']!;
+            return DebtLedgerScreen(groupId: groupId);
           },
         ),
         GoRoute(

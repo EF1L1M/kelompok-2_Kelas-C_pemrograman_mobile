@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import '../core/network/api_response.dart';
+import '../core/ocr/ai_receipt_reader.dart';
 import '../core/ocr/receipt_text_recognizer.dart';
 import '../core/utils/isolate_workers.dart';
 
@@ -144,8 +146,9 @@ class OpenSourceApiRepository {
 
   /// Pindai Struk Nyata dari foto kamera / galeri (FR-03, NFR-02, UFD-3a).
   /// 1. Pra-proses foto (orientasi, resize, grayscale, JPEG) di `Isolate.run`.
-  /// 2. OCR on-device: ML Kit (Android) / Tesseract.js (Web).
-  /// 3. Parsing teks struk menjadi item, pajak, layanan & diskon di `Isolate.run`.
+  /// 2. Baca struk dengan AI Gemini (Firebase AI Logic, gratis) — paling akurat.
+  /// 3. Bila AI gagal/tidak aktif: OCR on-device ML Kit (Android) / Tesseract.js
+  ///    (Web), lalu parsing teks di `Isolate.run`.
   Future<ApiResponse<ParsedReceiptDraft>> scanReceiptImage(
     Uint8List imageBytes,
   ) async {
@@ -154,6 +157,33 @@ class OpenSourceApiRepository {
       final Uint8List preparedBytes =
           await IsolateWorkers.compressReceiptImageInIsolate(imageBytes);
 
+      // Langkah 2: AI Gemini
+      String aiFallbackNote = '';
+      if (AiReceiptReader.enabled) {
+        try {
+          final payload = await _aiReader.read(preparedBytes);
+          final ParsedReceiptDraft aiDraft =
+              await IsolateWorkers.parseOcrJsonInIsolate(
+            rawJsonPayload: jsonEncode(payload),
+            compressedSizeBytes: preparedBytes.length,
+          );
+          if (aiDraft.items.isNotEmpty) {
+            sw.stop();
+            return ApiSuccess(
+              data: aiDraft,
+              executionTimeMs: sw.elapsedMilliseconds,
+            );
+          }
+          aiFallbackNote = 'AI tidak menemukan item';
+        } on FormatException catch (e) {
+          // AI yakin foto bukan struk / kosong -> tidak perlu OCR cadangan.
+          return ApiFailure(errorMessage: e.message);
+        } catch (e) {
+          aiFallbackNote = _describeAiError(e);
+        }
+      }
+
+      // Langkah 3: OCR cadangan on-device
       final List<String> rows = await recognizeReceiptRows(preparedBytes);
       if (rows.isEmpty) {
         return const ApiFailure(
@@ -178,7 +208,12 @@ class OpenSourceApiRepository {
       }
 
       sw.stop();
-      return ApiSuccess(data: draft, executionTimeMs: sw.elapsedMilliseconds);
+      return ApiSuccess(
+        data: aiFallbackNote.isEmpty
+            ? draft
+            : draft.withFallbackNote(aiFallbackNote),
+        executionTimeMs: sw.elapsedMilliseconds,
+      );
     } on UnsupportedError catch (e) {
       return ApiFailure(
         errorMessage: e.message ?? 'Pindai struk tidak didukung di perangkat ini.',
@@ -191,6 +226,31 @@ class OpenSourceApiRepository {
             'Gagal memindai struk ($e). Silakan isi item secara manual.',
       );
     }
+  }
+
+  final AiReceiptReader _aiReader = const AiReceiptReader();
+
+  /// Ringkasan singkat penyebab AI gagal untuk ditampilkan di badge.
+  static String _describeAiError(Object e) {
+    final text = e.toString().toLowerCase();
+    if (e is TimeoutException) return 'AI terlalu lama merespons';
+    if (text.contains('quota') || text.contains('resource_exhausted')) {
+      return 'kuota AI harian habis';
+    }
+    if (text.contains('firebasevertexai') ||
+        text.contains('api has not been used') ||
+        text.contains('get started')) {
+      return 'Firebase AI Logic belum diaktifkan';
+    }
+    if (text.contains('not found') || text.contains('is not supported')) {
+      return 'model AI tidak tersedia';
+    }
+    if (text.contains('network') ||
+        text.contains('socket') ||
+        text.contains('failed host lookup')) {
+      return 'tidak ada koneksi internet';
+    }
+    return 'AI tidak tersedia';
   }
 
   /// Memuat Contoh Struk (Demo) — bukan hasil OCR, ditandai jelas di UI.

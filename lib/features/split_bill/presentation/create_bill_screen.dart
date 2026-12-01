@@ -421,7 +421,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                           ),
                         ),
                         Text(
-                          'Foto struk dari kamera/galeri atau coba contoh struk untuk isi menu, pajak & kurs.',
+                          'Foto struk, lalu AI mengisi menu, pajak & kurs otomatis. Ada juga contoh struk untuk demo.',
                           style: TextStyle(
                             color: AppTheme.warmCream.withValues(alpha: 0.8),
                             fontSize: 12,
@@ -466,6 +466,8 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                 ),
               ],
               const SizedBox(height: 14),
+              // Satu tombol: Ambil Foto / Galeri (AI Gemini + OCR cadangan)
+              // atau Contoh Struk (Demo) — semua pilihan ada di bottom sheet.
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.warmCream,
