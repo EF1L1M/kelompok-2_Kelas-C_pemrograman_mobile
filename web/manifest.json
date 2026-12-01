@@ -3,9 +3,9 @@
     "short_name": "BagiTigaKan",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#FAF6F0",
-    "theme_color": "#143C2E",
-    "description": "BagiTigaKan (÷ split_fairly(n)) — Aplikasi Smart Split-Bill & Patungan Grup Real-Time.",
+    "background_color": "#F6F5F1",
+    "theme_color": "#145C46",
+    "description": "BagiTigaKan — Catat patungan grup, pindai struk, dan pantau pelunasan tanpa canggung.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

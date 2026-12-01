@@ -42,7 +42,7 @@ class AppAuthException implements Exception {
       'email-not-verified' => const AppAuthException(
           code: 'email-not-verified',
           message:
-              'Email kamu belum terverifikasi. Buka tautan verifikasi di kotak masuk atau folder Spam dulu ya.',
+              'Email kamu belum terverifikasi. Buka tautan verifikasi di Kotak Masuk atau folder Spam.',
         ),
       'user-disabled' => const AppAuthException(
           code: 'user-disabled',
@@ -65,7 +65,7 @@ class AppAuthException implements Exception {
       'popup-blocked' => const AppAuthException(
           code: 'popup-blocked',
           message:
-              'Jendela login Google diblokir browser. Izinkan pop-up lalu coba lagi ya.',
+              'Jendela masuk Google diblokir browser. Izinkan pop-up lalu coba lagi.',
         ),
       'account-exists-with-different-credential' => const AppAuthException(
           code: 'account-exists-with-different-credential',

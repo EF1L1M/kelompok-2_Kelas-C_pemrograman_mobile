@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/exceptions/auth_exception.dart';
 import '../../../core/extensions/format_extensions.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/app_components.dart';
 import '../../../models/erd_models.dart';
 import '../../../repositories/debt_ledger_repository.dart';
 import '../../../repositories/group_repository.dart';
@@ -100,7 +101,7 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
               children: [
                 const Text(
                   'Utang Bareng',
-                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
                 ),
                 if (snap.data != null)
                   Text(
@@ -114,7 +115,6 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
             ),
           ),
           bottom: const TabBar(
-            labelStyle: TextStyle(fontWeight: FontWeight.w800),
             tabs: [Tab(text: 'Harus Dibayar'), Tab(text: 'Harus Diterima')],
           ),
         ),
@@ -122,14 +122,21 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
           stream: _ledgerStream,
           builder: (context, snap) {
             if (snap.hasError) {
-              return const _CenteredMessage(
-                icon: Icons.error_outline_rounded,
-                text: 'Gagal memuat data utang. Periksa koneksi internetmu lalu coba lagi.',
+              return const Center(
+                child: EmptyStateView(
+                  icon: Icons.cloud_off_outlined,
+                  title: 'Gagal memuat data utang',
+                  subtitle:
+                      'Periksa koneksi internetmu lalu coba lagi sebentar ya.',
+                ),
               );
             }
             final ledger = snap.data;
             if (ledger == null) {
-              return const Center(child: CircularProgressIndicator());
+              return const Padding(
+                padding: EdgeInsets.all(18),
+                child: SkeletonCardList(count: 3, cardHeight: 110),
+              );
             }
 
             return Center(
@@ -184,18 +191,19 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
         if (pair.pendingIdr > 0)
           _InfoStrip(
             color: AppTheme.butterWash,
-            icon: Icons.hourglass_top_rounded,
+            icon: Icons.schedule_rounded,
             iconColor: AppTheme.honeyAmber,
             text:
-                '${pair.pendingIdr.toRupiah()} menunggu konfirmasi ${creditor.fullName}.',
+                '${pair.pendingIdr.toRupiah()} menunggu dicek ${creditor.fullName}.',
           ),
         if (creditor.paymentInfo.trim().isNotEmpty && !pair.isSettled)
           _TransferInfo(
             ownerName: creditor.fullName,
             info: creditor.paymentInfo,
             onCopy: () {
+              AppHaptics.selection();
               Clipboard.setData(ClipboardData(text: creditor.paymentInfo));
-              _showSnack('Info rekening/e-wallet disalin!');
+              _showSnack('Info rekening/e-wallet disalin.');
             },
           ),
         _BillLinesExpansion(groupId: widget.groupId, lines: pair.lines),
@@ -205,19 +213,16 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
         SizedBox(
           width: double.infinity,
           child: ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.terracotta,
-            ),
             onPressed: pair.payableNowIdr > 0.5
                 ? () => _showPaySheet(pair)
                 : null,
-            icon: const Icon(Icons.payments_rounded),
+            icon: const Icon(Icons.payments_outlined, size: 18),
             label: Text(
               pair.isSettled
                   ? 'Sudah Lunas'
                   : pair.payableNowIdr > 0.5
                       ? 'Bayar (Lunas / Sebagian)'
-                      : 'Menunggu Konfirmasi',
+                      : 'Menunggu Dicek',
             ),
           ),
         ),
@@ -582,56 +587,50 @@ class _SummaryHeader extends StatelessWidget {
                 label,
                 style: const TextStyle(
                   fontSize: 12,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w500,
                   color: AppTheme.mutedInk,
                 ),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 3),
               Text(
                 value.toRupiah(),
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w900,
-                  color: color,
+                style: AppTypography.money(
+                  fontSize: 18,
+                  color: value > 0 ? color : AppTheme.darkSlate,
                 ),
               ),
             ],
           ),
         );
 
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-      decoration: BoxDecoration(
-        color: AppTheme.paperWhite,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppTheme.softBorder),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              stat('Harus Dibayar', ledger.totalIOweIdr, AppTheme.terracotta),
-              Container(width: 1, height: 34, color: AppTheme.softBorder),
-              stat(
-                'Harus Diterima',
-                ledger.totalOwedToMeIdr,
-                AppTheme.primaryEmerald,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: AppSurfaceCard(
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                stat('Harus Dibayar', ledger.totalIOweIdr, AppTheme.terracotta),
+                Container(width: 1, height: 34, color: AppTheme.softBorder),
+                stat(
+                  'Harus Diterima',
+                  ledger.totalOwedToMeIdr,
+                  AppTheme.primaryEmerald,
+                ),
+              ],
+            ),
+            if (ledger.pendingConfirmationCount > 0) ...[
+              const SizedBox(height: 10),
+              StatusTag(
+                label:
+                    '${ledger.pendingConfirmationCount} pembayaran menunggu dicek',
+                backgroundColor: AppTheme.butterWash,
+                foregroundColor: AppTheme.honeyAmber,
               ),
             ],
-          ),
-          if (ledger.pendingConfirmationCount > 0) ...[
-            const SizedBox(height: 10),
-            Text(
-              '${ledger.pendingConfirmationCount} pembayaran menunggu konfirmasimu',
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w800,
-                color: AppTheme.honeyAmber,
-              ),
-            ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -655,53 +654,50 @@ class _PairCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settled = outstandingIdr <= 0.5;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.paperWhite,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppTheme.softBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 15,
-                    color: AppTheme.darkSlate,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AppSurfaceCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                      color: AppTheme.darkSlate,
+                    ),
                   ),
                 ),
-              ),
-              if (settled)
-                const Chip(
-                  label: Text('Lunas'),
-                  avatar: Icon(Icons.verified_rounded, size: 16),
-                  visualDensity: VisualDensity.compact,
-                ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            settled ? 'Rp 0' : outstandingIdr.toRupiah(),
-            style: TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.6,
-              color: settled ? AppTheme.statusPaid : outstandingColor,
+                if (settled)
+                  const StatusTag(
+                    label: 'Lunas',
+                    backgroundColor: AppTheme.sageWash,
+                    foregroundColor: AppTheme.primaryEmerald,
+                  ),
+              ],
             ),
-          ),
-          Text(
-            subtitle,
-            style: const TextStyle(fontSize: 12, color: AppTheme.mutedInk),
-          ),
-          ...children,
-        ],
+            const SizedBox(height: 4),
+            Text(
+              settled ? 'Rp 0' : outstandingIdr.toRupiah(),
+              style: AppTypography.money(
+                fontSize: 25,
+                letterSpacing: -0.6,
+                color: settled ? AppTheme.statusPaid : outstandingColor,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              style: const TextStyle(fontSize: 12, color: AppTheme.mutedInk),
+            ),
+            ...children,
+          ],
+        ),
       ),
     );
   }

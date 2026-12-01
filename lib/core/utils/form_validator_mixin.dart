@@ -190,7 +190,7 @@ mixin FormValidatorMixin {
       return 'Kode undangan wajib diisi';
     }
     if (trimmed.length < 5) {
-      return 'Kode undangan minimal 5 karakter (contoh: KOS26A)';
+      return 'Kode undangan 6 karakter (contoh: KOS26A)';
     }
     return null;
   }

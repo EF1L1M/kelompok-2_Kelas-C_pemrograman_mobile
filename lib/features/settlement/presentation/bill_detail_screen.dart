@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/exceptions/auth_exception.dart';
 import '../../../core/extensions/format_extensions.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/patungin_patterns.dart';
+import '../../../core/widgets/app_components.dart';
 import '../../../models/erd_models.dart';
 import '../../../repositories/bill_settlement_repository.dart';
 import '../../../repositories/debt_ledger_repository.dart';
@@ -65,7 +65,15 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
   Widget build(BuildContext context) {
     final currentUser = context.watch<AuthCubit>().currentUser;
     if (currentUser == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(
+        backgroundColor: AppTheme.warmCream,
+        body: SafeArea(
+          child: Padding(
+            padding: EdgeInsets.all(20),
+            child: SkeletonCardList(count: 3, cardHeight: 110),
+          ),
+        ),
+      );
     }
 
     return BlocProvider.value(
@@ -95,9 +103,12 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                       ? context.pop()
                       : context.go('/groups/${widget.groupId}'),
                 ),
-                title: const Text('Struk Tagihan'),
+                title: const Text('Rincian Tagihan'),
               ),
-              body: const Center(child: CircularProgressIndicator()),
+              body: const Padding(
+                padding: EdgeInsets.all(18),
+                child: SkeletonCardList(count: 3, cardHeight: 120),
+              ),
             );
           }
 
@@ -111,47 +122,17 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                       ? context.pop()
                       : context.go('/groups/${widget.groupId}'),
                 ),
-                title: const Text('Struk Tagihan'),
+                title: const Text('Rincian Tagihan'),
               ),
               body: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(28),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const OrganicPebbleBadge(
-                        size: 82,
-                        color: AppTheme.warmSand,
-                        child: Icon(
-                          Icons.receipt_long_outlined,
-                          size: 38,
-                          color: AppTheme.mutedInk,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      const Text(
-                        'Tagihan Tidak Ditemukan',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w900,
-                          color: AppTheme.darkSlate,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Tagihan ini mungkin sudah dihapus atau kamu tidak lagi punya akses.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          color: AppTheme.mutedInk,
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      ElevatedButton(
-                        onPressed: () => context.go('/groups/${widget.groupId}'),
-                        child: const Text('Kembali ke Grup'),
-                      ),
-                    ],
+                child: EmptyStateView(
+                  icon: Icons.receipt_long_outlined,
+                  title: 'Tagihan tidak ditemukan',
+                  subtitle:
+                      'Tagihan ini mungkin sudah dihapus atau kamu tidak lagi punya akses.',
+                  action: ElevatedButton(
+                    onPressed: () => context.go('/groups/${widget.groupId}'),
+                    child: const Text('Kembali ke Grup'),
                   ),
                 ),
               ),
@@ -175,12 +156,13 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                     ? context.pop()
                     : context.go('/groups/${widget.groupId}'),
               ),
-              title: const Text('Struk & Pelunasan'),
+              title: const Text('Rincian Tagihan'),
               actions: [
                 IconButton(
-                  tooltip: 'Salin Ringkasan Struk (Chat/WA)',
-                  icon: const Icon(Icons.ios_share_rounded),
+                  tooltip: 'Salin Ringkasan Tagihan',
+                  icon: const Icon(Icons.ios_share_rounded, size: 21),
                   onPressed: () {
+                    AppHaptics.selection();
                     final summary = context
                         .read<BillSettlementRepository>()
                         .buildShareableBillSummary(detail);
@@ -188,7 +170,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text(
-                          'Ringkasan tagihan disalin — siap ditempel ke WhatsApp/chat!',
+                          'Ringkasan tagihan disalin — siap ditempel ke WhatsApp/chat.',
                         ),
                         backgroundColor: AppTheme.primaryEmerald,
                       ),
@@ -198,7 +180,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                 if (isBillCreator)
                   IconButton(
                     tooltip: 'Edit Tagihan',
-                    icon: const Icon(Icons.edit_note_rounded),
+                    icon: const Icon(Icons.edit_outlined, size: 21),
                     onPressed: () => context.push(
                       '/groups/${widget.groupId}/create-bill?editBillId=${bill.billId}',
                     ),
@@ -208,6 +190,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                     tooltip: 'Hapus Tagihan',
                     icon: const Icon(
                       Icons.delete_outline_rounded,
+                      size: 21,
                       color: AppTheme.statusRejected,
                     ),
                     onPressed: () => _confirmDeleteBill(
@@ -220,45 +203,45 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
             ),
             body: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 760),
+                constraints: const BoxConstraints(maxWidth: 740),
                 child: ListView(
-              padding: const EdgeInsets.fromLTRB(18, 10, 18, 44),
-              children: [
-                // 1. Struk Fisik Bergerigi Sungguhan + Progress Ring Melingkar
-                _buildScallopedReceiptHeader(detail),
-                const SizedBox(height: 22),
+                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 44),
+                  children: [
+                    // 1. Ringkasan Tagihan (Editorial Receipt Card bersih)
+                    _buildReceiptSummaryCard(detail),
+                    const SizedBox(height: 16),
 
-                // 2. Pita Aksi Organik sesuai Peran (Yang Bayar Dulu / Peserta)
-                if (isBillCreator)
-                  _buildCreatorVerificationPanel(
-                    context,
-                    detail: detail,
-                    creatorUid: currentUser.uid,
-                    pendingPayments: state.pendingPayments,
-                  )
-                else if (myParticipant != null)
-                  _buildDebtorActionPanel(
-                    context,
-                    detail: detail,
-                    myParticipant: myParticipant,
-                    pendingPayments: state.pendingPayments,
-                  ),
-                const SizedBox(height: 24),
+                    // 2. Panel Aksi sesuai Peran (Yang Bayar Dulu / Peserta)
+                    if (isBillCreator)
+                      _buildCreatorVerificationPanel(
+                        context,
+                        detail: detail,
+                        creatorUid: currentUser.uid,
+                        pendingPayments: state.pendingPayments,
+                      )
+                    else if (myParticipant != null)
+                      _buildDebtorActionPanel(
+                        context,
+                        detail: detail,
+                        myParticipant: myParticipant,
+                        pendingPayments: state.pendingPayments,
+                      ),
+                    const SizedBox(height: 22),
 
-                // 3. Daftar Peserta bergaya Ledger Terbuka (tanpa kotak berulang)
-                _buildParticipantsLedger(
-                  context,
-                  detail: detail,
-                  isBillCreator: isBillCreator,
-                  currentUid: currentUser.uid,
-                  pendingPayments: state.pendingPayments,
+                    // 3. Daftar Peserta Patungan
+                    _buildParticipantsLedger(
+                      context,
+                      detail: detail,
+                      isBillCreator: isBillCreator,
+                      currentUid: currentUser.uid,
+                      pendingPayments: state.pendingPayments,
+                    ),
+                    const SizedBox(height: 22),
+
+                    // 4. Daftar Item
+                    _buildItemsCard(detail),
+                  ],
                 ),
-                const SizedBox(height: 24),
-
-                // 4. Potongan Struk Daftar Item Pesanan
-                _buildReceiptItemsSlip(detail),
-              ],
-            ),
               ),
             ),
           );
@@ -267,20 +250,16 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     );
   }
 
-  Widget _buildScallopedReceiptHeader(RichBillDetail detail) {
+  Widget _buildReceiptSummaryCard(RichBillDetail detail) {
     final bill = detail.bill;
     final isSettled = bill.status == BillStatus.settled;
     final totalParticipants = detail.participants.length;
     final paidParticipants = detail.paidCount;
     final progress =
         totalParticipants > 0 ? paidParticipants / totalParticipants : 1.0;
-    final stampColor = isSettled ? AppTheme.statusPaid : AppTheme.statusPending;
 
-    return ScallopedReceiptSurface(
-      topEdge: true,
-      bottomEdge: true,
-      notchYFraction: 0.48,
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 26),
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -291,27 +270,30 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    InkStampBadge(
-                      text: bill.status.label,
-                      color: stampColor,
+                    StatusTag(
+                      label: isSettled ? 'Semua Lunas' : 'Belum Lunas',
+                      backgroundColor:
+                          isSettled ? AppTheme.sageWash : AppTheme.butterWash,
+                      foregroundColor: isSettled
+                          ? AppTheme.primaryEmerald
+                          : AppTheme.honeyAmber,
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     Text(
                       bill.title,
                       style: const TextStyle(
-                        fontSize: 21,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.5,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.45,
                         color: AppTheme.darkSlate,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Dibayar dulu oleh ${detail.creator.fullName} · ${bill.createdAt.toIndoDate()}',
+                      'Yang Bayar Dulu: ${detail.creator.fullName} · ${bill.createdAt.toIndoDate()}',
                       style: const TextStyle(
                         fontSize: 12.5,
                         color: AppTheme.mutedInk,
-                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
@@ -322,7 +304,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                 children: [
                   CircularProgressRing(
                     progress: progress,
-                    size: 62,
+                    size: 54,
                     color: isSettled
                         ? AppTheme.statusPaid
                         : AppTheme.primaryEmerald,
@@ -332,8 +314,8 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   const Text(
                     'Lunas',
                     style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
                       color: AppTheme.mutedInk,
                     ),
                   ),
@@ -343,54 +325,57 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           ),
           if (bill.currencyCode != 'IDR') ...[
             const SizedBox(height: 12),
-            DashedCouponChip(
+            StatusTag(
               icon: Icons.currency_exchange_rounded,
-              color: const Color(0xFF1F638C),
               label:
                   '1 ${bill.currencyCode} = ${bill.exchangeRate.toRupiah()} (${bill.rateDate.toIndoDate()})',
+              backgroundColor: AppTheme.warmSand,
+              foregroundColor: AppTheme.darkSlate,
             ),
           ],
-          const SizedBox(height: 18),
-          const DashedDivider(),
-          const SizedBox(height: 16),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: DashedDivider(),
+          ),
           _SummaryRow(
-            label: 'Subtotal Pesanan',
+            label: 'Subtotal Item',
             value: bill.subtotalIdr.toRupiah(),
           ),
-          _SummaryRow(
-            label: 'Pajak Restoran (PB1)',
-            value: '+ ${bill.taxAmountIdr.toRupiah()}',
+          if (bill.taxAmountIdr > 0)
+            _SummaryRow(
+              label: 'Pajak (PB1 / PPN)',
+              value: '+ ${bill.taxAmountIdr.toRupiah()}',
+            ),
+          if (bill.serviceAmountIdr > 0)
+            _SummaryRow(
+              label: 'Biaya Layanan',
+              value: '+ ${bill.serviceAmountIdr.toRupiah()}',
+            ),
+          if (bill.discountAmountIdr > 0)
+            _SummaryRow(
+              label: 'Diskon / Promo',
+              value: '- ${bill.discountAmountIdr.toRupiah()}',
+            ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: DashedDivider(),
           ),
-          _SummaryRow(
-            label: 'Biaya Layanan',
-            value: '+ ${bill.serviceAmountIdr.toRupiah()}',
-          ),
-          _SummaryRow(
-            label: 'Diskon / Promo',
-            value: '- ${bill.discountAmountIdr.toRupiah()}',
-          ),
-          const SizedBox(height: 10),
-          const DashedDivider(),
-          const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text(
-                'TOTAL STRUK',
+                'Total Tagihan',
                 style: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 13,
-                  letterSpacing: 0.8,
-                  color: AppTheme.mutedInk,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                  color: AppTheme.darkSlate,
                 ),
               ),
               Text(
                 bill.grandTotalIdr.toRupiah(),
-                style: const TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 22,
-                  letterSpacing: -0.6,
-                  color: AppTheme.primaryEmerald,
+                style: AppTypography.money(
+                  fontSize: 20,
+                  color: AppTheme.darkSlate,
                 ),
               ),
             ],
@@ -414,34 +399,18 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
               p.payeeUid == detail.bill.creatorUid &&
               p.status == DebtPaymentStatus.pending,
         )
-        .fold<double>(0.0, (sum, p) => sum + p.amountIdr);
+        .fold<double>(0.0, (acc, p) => acc + p.amountIdr);
     final bool hasPendingLedgerPayment =
         part.paymentStatus != PaymentStatus.paid && pendingToCreator > 0.5;
     final bool pendingCoversBill =
         hasPendingLedgerPayment && pendingToCreator >= part.outstandingIdr - 0.5;
-    final PaymentStatus status = hasPendingLedgerPayment
-        ? PaymentStatus.pending
-        : part.paymentStatus;
+    final PaymentStatus status =
+        hasPendingLedgerPayment ? PaymentStatus.pending : part.paymentStatus;
 
-    final Color tintBg = switch (status) {
-      PaymentStatus.paid => AppTheme.sageWash,
-      PaymentStatus.pending => AppTheme.butterWash,
-      PaymentStatus.unpaid || PaymentStatus.rejected => AppTheme.apricotWash,
-    };
-
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: tintBg,
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(28),
-          topRight: Radius.circular(14),
-          bottomLeft: Radius.circular(14),
-          bottomRight: Radius.circular(28),
-        ),
-      ),
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(18),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -449,51 +418,41 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
               const Text(
                 'Bagian Kamu',
                 style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 14,
-                  color: AppTheme.darkSlate,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13.5,
+                  color: AppTheme.mutedInk,
                 ),
               ),
-              _StatusBadge(status: status),
+              _StatusTagForPayment(status: status),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(
             part.totalDueIdr.toRupiah(),
-            style: const TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.8,
-              color: AppTheme.darkSlate,
+            style: AppTypography.money(
+              fontSize: 26,
+              color: status == PaymentStatus.paid
+                  ? AppTheme.primaryEmerald
+                  : AppTheme.darkSlate,
             ),
           ),
           const SizedBox(height: 4),
           Text(
-            'Pesanan ${part.itemsSubtotalIdr.toRupiah()} + Pajak ${part.taxShareIdr.toRupiah()} + Layanan ${part.serviceShareIdr.toRupiah()} - Diskon ${part.discountShareIdr.toRupiah()}',
-            style: const TextStyle(
-              fontSize: 12,
-              color: AppTheme.mutedInk,
-              height: 1.4,
-            ),
+            'Item ${part.itemsSubtotalIdr.toRupiah()} + Pajak ${part.taxShareIdr.toRupiah()} + Layanan ${part.serviceShareIdr.toRupiah()} - Diskon ${part.discountShareIdr.toRupiah()}',
+            style: const TextStyle(fontSize: 12, color: AppTheme.mutedInk),
           ),
           if (detail.creator.paymentInfo.trim().isNotEmpty &&
               status != PaymentStatus.paid) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppTheme.paperWhite.withValues(alpha: 0.9),
-                borderRadius: BorderRadius.circular(14),
+                color: AppTheme.warmCream,
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: AppTheme.softBorder),
               ),
               child: Row(
                 children: [
-                  const Icon(
-                    Icons.account_balance_wallet_outlined,
-                    size: 18,
-                    color: AppTheme.primaryEmerald,
-                  ),
-                  const SizedBox(width: 9),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -501,77 +460,77 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                         Text(
                           'Tujuan Transfer (${detail.creator.fullName})',
                           style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
                             color: AppTheme.mutedInk,
                           ),
                         ),
+                        const SizedBox(height: 2),
                         Text(
                           detail.creator.paymentInfo,
                           style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
                             color: AppTheme.darkSlate,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  TextButton(
+                  IconButton(
+                    tooltip: 'Salin rekening',
+                    icon: const Icon(
+                      Icons.copy_rounded,
+                      size: 18,
+                      color: AppTheme.primaryEmerald,
+                    ),
                     onPressed: () {
+                      AppHaptics.selection();
                       Clipboard.setData(
                         ClipboardData(text: detail.creator.paymentInfo),
                       );
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-                          content: Text('Info rekening/e-wallet disalin!'),
-                          backgroundColor: AppTheme.primaryEmerald,
+                          content: Text('Info rekening/e-wallet disalin.'),
                         ),
                       );
                     },
-                    child: const Text('Salin'),
                   ),
                 ],
               ),
             ),
           ],
-          const SizedBox(height: 16),
           if (part.paidAmountIdr > 0 && status != PaymentStatus.paid) ...[
+            const SizedBox(height: 12),
             Text(
               'Sudah dibayar ${part.paidAmountIdr.toRupiah()} · Sisa ${part.outstandingIdr.toRupiah()}',
-              style: const TextStyle(
+              style: AppTypography.money(
                 fontSize: 12.5,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w600,
                 color: AppTheme.honeyAmber,
               ),
             ),
-            const SizedBox(height: 10),
           ],
+          const SizedBox(height: 16),
           switch (status) {
-            // Pembayaran lewat menu Utang Bareng: bisa lunas atau sebagian,
-            // dan dialokasikan otomatis ke tagihan paling lama.
             PaymentStatus.unpaid || PaymentStatus.rejected => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (status == PaymentStatus.rejected) ...[
                     Text(
-                      'Konfirmasi pembayaran sebelumnya ditolak ${detail.creator.fullName}. Silakan bayar ulang lewat Utang Bareng.',
+                      'Konfirmasi sebelumnya ditolak ${detail.creator.fullName}. Silakan kirim ulang lewat Utang Bareng.',
                       style: const TextStyle(
                         fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         color: AppTheme.statusRejected,
                       ),
                     ),
                     const SizedBox(height: 10),
                   ],
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.terracotta,
-                    ),
+                  ElevatedButton(
                     onPressed: () =>
                         context.push('/groups/${widget.groupId}/debts'),
-                    icon: const Icon(Icons.account_balance_wallet_rounded),
-                    label: Text(
+                    child: Text(
                       'Bayar ke ${detail.creator.fullName} (Lunas / Sebagian)',
                     ),
                   ),
@@ -580,38 +539,41 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
             PaymentStatus.pending => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.hourglass_top_rounded,
-                        color: AppTheme.honeyAmber,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          hasPendingLedgerPayment
-                              ? 'Pembayaran ${pendingToCreator.toRupiah()} sedang menunggu dicek ${detail.creator.fullName}.'
-                              : 'Menunggu ${detail.creator.fullName} mengecek transferanmu.',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF7A4F09),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppTheme.butterWash,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.schedule_rounded,
+                          color: AppTheme.honeyAmber,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            hasPendingLedgerPayment
+                                ? 'Pembayaran ${pendingToCreator.toRupiah()} menunggu dicek ${detail.creator.fullName}.'
+                                : 'Menunggu ${detail.creator.fullName} mengecek transfermu.',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.darkSlate,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   if (hasPendingLedgerPayment) ...[
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
+                    const SizedBox(height: 10),
+                    OutlinedButton(
                       onPressed: () =>
                           context.push('/groups/${widget.groupId}/debts'),
-                      icon: const Icon(
-                        Icons.account_balance_wallet_outlined,
-                        size: 18,
-                      ),
-                      label: Text(
+                      child: Text(
                         pendingCoversBill
                             ? 'Lihat Status di Utang Bareng'
                             : 'Bayar Sisa di Utang Bareng',
@@ -620,25 +582,32 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   ],
                 ],
               ),
-            PaymentStatus.paid => Row(
-                children: [
-                  const Icon(
-                    Icons.verified_rounded,
-                    color: AppTheme.statusPaid,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Lunas! Sudah ditandai lunas oleh ${detail.creator.fullName}.',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.primaryEmerald,
+            PaymentStatus.paid => Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppTheme.sageWash,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.check_circle_outline_rounded,
+                      color: AppTheme.primaryEmerald,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Lunas — dikonfirmasi oleh ${detail.creator.fullName}.',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.primaryEmerald,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
           },
         ],
@@ -667,33 +636,30 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
         .toList();
     final int totalPending = pendingClaims.length + pendingLedger.length;
 
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: totalPending == 0 ? AppTheme.sageWash : AppTheme.butterWash,
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(14),
-          topRight: Radius.circular(28),
-          bottomLeft: Radius.circular(28),
-          bottomRight: Radius.circular(14),
-        ),
-      ),
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(16),
+      borderColor: totalPending > 0 ? AppTheme.honeyAmber : AppTheme.softBorder,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              OrganicPebbleBadge(
-                size: 40,
-                color: AppTheme.paperWhite,
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color:
+                      totalPending > 0 ? AppTheme.butterWash : AppTheme.sageWash,
+                  borderRadius: BorderRadius.circular(10),
+                ),
                 child: Icon(
-                  totalPending == 0
-                      ? Icons.verified_user_rounded
-                      : Icons.mark_chat_unread_rounded,
-                  size: 20,
-                  color: totalPending == 0
-                      ? AppTheme.primaryEmerald
-                      : AppTheme.honeyAmber,
+                  totalPending > 0
+                      ? Icons.mark_chat_unread_outlined
+                      : Icons.verified_user_outlined,
+                  size: 18,
+                  color: totalPending > 0
+                      ? AppTheme.honeyAmber
+                      : AppTheme.primaryEmerald,
                 ),
               ),
               const SizedBox(width: 12),
@@ -706,17 +672,17 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                           ? 'Kamu Yang Bayar Dulu'
                           : '$totalPending Transfer Menunggu Dicek',
                       style: const TextStyle(
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w700,
                         fontSize: 14.5,
                         color: AppTheme.darkSlate,
                       ),
                     ),
                     Text(
                       totalPending == 0
-                          ? 'Kamu bisa kirim pengingat ramah ke teman yang belum bayar di bawah.'
-                          : 'Cek transfer masuk lalu terima atau tolak ya.',
+                          ? 'Kirim pengingat atau tandai lunas langsung pada daftar peserta di bawah.'
+                          : 'Periksa transfer masuk lalu terima atau tolak.',
                       style: const TextStyle(
-                        fontSize: 12,
+                        fontSize: 12.5,
                         color: AppTheme.mutedInk,
                       ),
                     ),
@@ -726,92 +692,86 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
             ],
           ),
           if (pendingLedger.isNotEmpty) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             ...pendingLedger.map((payment) {
               final payerName = nameByUid[payment.payerUid] ?? 'Anggota';
               return Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(14),
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppTheme.paperWhite,
-                  borderRadius: BorderRadius.circular(20),
+                  color: AppTheme.warmCream,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppTheme.softBorder),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                payerName,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 13.5,
-                                ),
-                              ),
-                              Text(
-                                payment.amountIdr.toRupiah(),
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w900,
-                                  color: AppTheme.primaryEmerald,
-                                ),
-                              ),
-                              if (payment.method.isNotEmpty ||
-                                  payment.note.isNotEmpty)
-                                Text(
-                                  [
-                                    if (payment.method.isNotEmpty)
-                                      'Via ${payment.method}',
-                                    if (payment.note.isNotEmpty) payment.note,
-                                  ].join(' · '),
-                                  style: const TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppTheme.mutedInk,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppTheme.statusRejected,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            payerName,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13.5,
                             ),
                           ),
-                          onPressed: () =>
-                              _settlementCubit.resolveDebtPayment(
-                            groupId: widget.groupId,
-                            paymentId: payment.paymentId,
-                            requesterUid: creatorUid,
-                            approve: false,
-                          ),
-                          child: const Text('Tolak'),
-                        ),
-                        const SizedBox(width: 8),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
+                          Text(
+                            payment.amountIdr.toRupiah(),
+                            style: AppTypography.money(
+                              fontSize: 14,
+                              color: AppTheme.primaryEmerald,
                             ),
                           ),
-                          onPressed: () =>
-                              _settlementCubit.resolveDebtPayment(
-                            groupId: widget.groupId,
-                            paymentId: payment.paymentId,
-                            requesterUid: creatorUid,
-                            approve: true,
-                          ),
-                          child: const Text('Terima'),
-                        ),
-                      ],
+                          if (payment.method.isNotEmpty ||
+                              payment.note.isNotEmpty)
+                            Text(
+                              [
+                                if (payment.method.isNotEmpty)
+                                  'Via ${payment.method}',
+                                if (payment.note.isNotEmpty) payment.note,
+                              ].join(' · '),
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppTheme.mutedInk,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.statusRejected,
+                        minimumSize: const Size(0, 38),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                      ),
+                      onPressed: () {
+                        AppHaptics.light();
+                        _settlementCubit.resolveDebtPayment(
+                          groupId: widget.groupId,
+                          paymentId: payment.paymentId,
+                          requesterUid: creatorUid,
+                          approve: false,
+                        );
+                      },
+                      child: const Text('Tolak'),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size(0, 38),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                      ),
+                      onPressed: () {
+                        AppHaptics.medium();
+                        _settlementCubit.resolveDebtPayment(
+                          groupId: widget.groupId,
+                          paymentId: payment.paymentId,
+                          requesterUid: creatorUid,
+                          approve: true,
+                        );
+                      },
+                      child: const Text('Terima'),
                     ),
                   ],
                 ),
@@ -819,14 +779,15 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
             }),
           ],
           if (pendingClaims.isNotEmpty) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             ...pendingClaims.map((claim) {
               return Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(14),
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppTheme.paperWhite,
-                  borderRadius: BorderRadius.circular(20),
+                  color: AppTheme.warmCream,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppTheme.softBorder),
                 ),
                 child: Row(
                   children: [
@@ -837,15 +798,14 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                           Text(
                             claim.user.fullName,
                             style: const TextStyle(
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w600,
                               fontSize: 13.5,
                             ),
                           ),
                           Text(
                             claim.participant.totalDueIdr.toRupiah(),
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w900,
+                            style: AppTypography.money(
+                              fontSize: 14,
                               color: AppTheme.primaryEmerald,
                             ),
                           ),
@@ -854,7 +814,6 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                               'Via ${claim.participant.paymentMethod}',
                               style: const TextStyle(
                                 fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
                                 color: AppTheme.mutedInk,
                               ),
                             ),
@@ -864,35 +823,37 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                     OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppTheme.statusRejected,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
-                        ),
+                        minimumSize: const Size(0, 38),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
                       ),
-                      onPressed: () => _settlementCubit.verifyOrReject(
-                        groupId: widget.groupId,
-                        billId: detail.bill.billId,
-                        requesterUid: creatorUid,
-                        debtorUid: claim.user.uid,
-                        isApproved: false,
-                      ),
+                      onPressed: () {
+                        AppHaptics.light();
+                        _settlementCubit.verifyOrReject(
+                          groupId: widget.groupId,
+                          billId: detail.bill.billId,
+                          requesterUid: creatorUid,
+                          debtorUid: claim.user.uid,
+                          isApproved: false,
+                        );
+                      },
                       child: const Text('Tolak'),
                     ),
                     const SizedBox(width: 8),
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
-                        ),
+                        minimumSize: const Size(0, 38),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
                       ),
-                      onPressed: () => _settlementCubit.verifyOrReject(
-                        groupId: widget.groupId,
-                        billId: detail.bill.billId,
-                        requesterUid: creatorUid,
-                        debtorUid: claim.user.uid,
-                        isApproved: true,
-                      ),
+                      onPressed: () {
+                        AppHaptics.medium();
+                        _settlementCubit.verifyOrReject(
+                          groupId: widget.groupId,
+                          billId: detail.bill.billId,
+                          requesterUid: creatorUid,
+                          debtorUid: claim.user.uid,
+                          isApproved: true,
+                        );
+                      },
                       child: const Text('Tandai Lunas'),
                     ),
                   ],
@@ -915,293 +876,284 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Text(
-              'Daftar Patungan',
-              style: TextStyle(
-                fontWeight: FontWeight.w900,
-                fontSize: 17,
-                letterSpacing: -0.3,
-                color: AppTheme.darkSlate,
-              ),
+        SectionHeader(
+          title: 'Daftar Patungan',
+          trailing: Text(
+            '${detail.paidCount}/${detail.participants.length} lunas',
+            style: const TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 12.5,
+              color: AppTheme.primaryEmerald,
             ),
-            Text(
-              '${detail.paidCount}/${detail.participants.length} sudah beres',
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 12.5,
-                color: AppTheme.primaryEmerald,
-              ),
-            ),
-          ],
+          ),
         ),
-        const SizedBox(height: 12),
-        ...List.generate(detail.participants.length, (index) {
-          final item = detail.participants[index];
-          final part = item.participant;
-          final double pendingLedgerAmt = pendingPayments
-              .where(
-                (p) =>
-                    p.payerUid == item.user.uid &&
-                    p.payeeUid == detail.bill.creatorUid &&
-                    p.status == DebtPaymentStatus.pending,
-              )
-              .fold<double>(0.0, (sum, p) => sum + p.amountIdr);
-          final bool hasPendingLedger =
-              part.paymentStatus != PaymentStatus.paid &&
-              pendingLedgerAmt > 0.5;
-          final PaymentStatus status =
-              hasPendingLedger ? PaymentStatus.pending : part.paymentStatus;
-          final isCreatorRow = item.user.uid == detail.bill.creatorUid;
-          final pal = PatunginPalette.forKey(item.user.uid);
-          final isLast = index == detail.participants.length - 1;
+        const SizedBox(height: 10),
+        AppSurfaceCard(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: Column(
+            children: List.generate(detail.participants.length, (index) {
+              final item = detail.participants[index];
+              final part = item.participant;
+              final double pendingLedgerAmt = pendingPayments
+                  .where(
+                    (p) =>
+                        p.payerUid == item.user.uid &&
+                        p.payeeUid == detail.bill.creatorUid &&
+                        p.status == DebtPaymentStatus.pending,
+                  )
+                  .fold<double>(0.0, (acc, p) => acc + p.amountIdr);
+              final bool hasPendingLedger =
+                  part.paymentStatus != PaymentStatus.paid &&
+                      pendingLedgerAmt > 0.5;
+              final PaymentStatus status = hasPendingLedger
+                  ? PaymentStatus.pending
+                  : part.paymentStatus;
+              final isCreatorRow = item.user.uid == detail.bill.creatorUid;
+              final isLast = index == detail.participants.length - 1;
 
-          return Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+              return Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        UserAvatar(
-                          initials: item.user.initials,
-                          photoUrl: item.user.photoUrl,
-                          radius: 20,
-                          backgroundColor: pal.bg,
-                          foregroundColor: pal.fg,
-                          fontSize: 13,
+                        Row(
+                          children: [
+                            UserAvatar(
+                              initials: item.user.initials,
+                              photoUrl: item.user.photoUrl,
+                              radius: 18,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${item.user.fullName}${isCreatorRow ? " · Yang Bayar Dulu" : ""}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 14,
+                                      color: AppTheme.darkSlate,
+                                    ),
+                                  ),
+                                  Text(
+                                    part.totalDueIdr.toRupiah(),
+                                    style: AppTypography.money(
+                                      fontSize: 14,
+                                      color: AppTheme.primaryEmerald,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            _StatusTagForPayment(status: status),
+                          ],
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(height: 6),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 46),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (item.assignedItems.isNotEmpty)
+                                Text(
+                                  item.assignedItems
+                                      .map((e) => e.item.itemName)
+                                      .join(' · '),
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: AppTheme.darkSlate,
+                                  ),
+                                ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Subtotal ${part.itemsSubtotalIdr.toRupiah()} · Pajak ${part.taxShareIdr.toRupiah()} · Layanan ${part.serviceShareIdr.toRupiah()} · Diskon ${part.discountShareIdr.toRupiah()}${part.paymentMethod.isNotEmpty ? " · ${part.paymentMethod}" : ""}',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: AppTheme.mutedInk,
+                                ),
+                              ),
+                              if (isBillCreator && !isCreatorRow) ...[
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    if (status == PaymentStatus.unpaid ||
+                                        status == PaymentStatus.rejected) ...[
+                                      OutlinedButton(
+                                        style: OutlinedButton.styleFrom(
+                                          minimumSize: const Size(0, 36),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                          ),
+                                        ),
+                                        onPressed: () {
+                                          AppHaptics.light();
+                                          _settlementCubit.sendReminderNudge(
+                                            groupId: widget.groupId,
+                                            billId: detail.bill.billId,
+                                            requesterUid: currentUid,
+                                            targetDebtorUid: item.user.uid,
+                                          );
+                                        },
+                                        child: const Text(
+                                          'Ingatkan',
+                                          style: TextStyle(fontSize: 12.5),
+                                        ),
+                                      ),
+                                      ElevatedButton(
+                                        style: ElevatedButton.styleFrom(
+                                          minimumSize: const Size(0, 36),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                          ),
+                                        ),
+                                        onPressed: () {
+                                          AppHaptics.medium();
+                                          _settlementCubit.verifyOrReject(
+                                            groupId: widget.groupId,
+                                            billId: detail.bill.billId,
+                                            requesterUid: currentUid,
+                                            debtorUid: item.user.uid,
+                                            isApproved: true,
+                                          );
+                                        },
+                                        child: const Text(
+                                          'Tandai Lunas',
+                                          style: TextStyle(fontSize: 12.5),
+                                        ),
+                                      ),
+                                    ],
+                                    if (part.paymentStatus ==
+                                        PaymentStatus.pending) ...[
+                                      OutlinedButton(
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor:
+                                              AppTheme.statusRejected,
+                                          minimumSize: const Size(0, 36),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                          ),
+                                        ),
+                                        onPressed: () {
+                                          AppHaptics.light();
+                                          _settlementCubit.verifyOrReject(
+                                            groupId: widget.groupId,
+                                            billId: detail.bill.billId,
+                                            requesterUid: currentUid,
+                                            debtorUid: item.user.uid,
+                                            isApproved: false,
+                                          );
+                                        },
+                                        child: const Text('Tolak'),
+                                      ),
+                                      ElevatedButton(
+                                        style: ElevatedButton.styleFrom(
+                                          minimumSize: const Size(0, 36),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                          ),
+                                        ),
+                                        onPressed: () {
+                                          AppHaptics.medium();
+                                          _settlementCubit.verifyOrReject(
+                                            groupId: widget.groupId,
+                                            billId: detail.bill.billId,
+                                            requesterUid: currentUid,
+                                            debtorUid: item.user.uid,
+                                            isApproved: true,
+                                          );
+                                        },
+                                        child: const Text('Tandai Lunas'),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (!isLast) const Divider(),
+                ],
+              );
+            }),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildItemsCard(RichBillDetail detail) {
+    final bill = detail.bill;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader(title: 'Daftar Item (${detail.items.length})'),
+        const SizedBox(height: 10),
+        AppSurfaceCard(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: List.generate(detail.items.length, (i) {
+              final item = detail.items[i];
+              final assignees =
+                  detail.assignmentsByItem[item.itemId] ?? const [];
+              final isLast = i == detail.items.length - 1;
+              return Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '${item.user.fullName}${isCreatorRow ? " · Yang Bayar Dulu" : ""}',
+                                '${item.qty}× ${item.itemName}',
                                 style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w600,
                                   fontSize: 14,
                                   color: AppTheme.darkSlate,
                                 ),
                               ),
+                              const SizedBox(height: 2),
                               Text(
-                                part.totalDueIdr.toRupiah(),
+                                'Dibagi ${assignees.length} orang · @ ${item.unitPrice.toCurrency(bill.currencyCode)}',
                                 style: const TextStyle(
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 14.5,
-                                  color: AppTheme.primaryEmerald,
+                                  fontSize: 12,
+                                  color: AppTheme.mutedInk,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        _StatusBadge(status: status),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Padding(
-                      padding: const EdgeInsets.only(left: 52),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.assignedItems
-                                .map((e) => e.item.itemName)
-                                .join(' · '),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.darkSlate,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Subtotal ${part.itemsSubtotalIdr.toRupiah()} · +Pajak ${part.taxShareIdr.toRupiah()} · +Layanan ${part.serviceShareIdr.toRupiah()} · -Diskon ${part.discountShareIdr.toRupiah()}${part.paymentMethod.isNotEmpty ? " · Via ${part.paymentMethod}" : ""}',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              color: AppTheme.mutedInk,
-                            ),
-                          ),
-                          if (isBillCreator && !isCreatorRow) ...[
-                            const SizedBox(height: 10),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                if (status == PaymentStatus.unpaid ||
-                                    status == PaymentStatus.rejected) ...[
-                                  OutlinedButton.icon(
-                                    style: OutlinedButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 7,
-                                      ),
-                                    ),
-                                    onPressed: () =>
-                                        _settlementCubit.sendReminderNudge(
-                                      groupId: widget.groupId,
-                                      billId: detail.bill.billId,
-                                      requesterUid: currentUid,
-                                      targetDebtorUid: item.user.uid,
-                                    ),
-                                    icon: const Icon(
-                                      Icons.notifications_active_outlined,
-                                      size: 16,
-                                    ),
-                                    label: const Text(
-                                      'Ingatkan Ramah',
-                                      style: TextStyle(fontSize: 12),
-                                    ),
-                                  ),
-                                  ElevatedButton.icon(
-                                    style: ElevatedButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 7,
-                                      ),
-                                    ),
-                                    onPressed: () =>
-                                        _settlementCubit.verifyOrReject(
-                                      groupId: widget.groupId,
-                                      billId: detail.bill.billId,
-                                      requesterUid: currentUid,
-                                      debtorUid: item.user.uid,
-                                      isApproved: true,
-                                    ),
-                                    icon: const Icon(
-                                      Icons.check_circle_outline_rounded,
-                                      size: 16,
-                                    ),
-                                    label: const Text(
-                                      'Tandai Lunas',
-                                      style: TextStyle(fontSize: 12),
-                                    ),
-                                  ),
-                                ],
-                                if (part.paymentStatus ==
-                                    PaymentStatus.pending) ...[
-                                  OutlinedButton(
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: AppTheme.statusRejected,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 7,
-                                      ),
-                                    ),
-                                    onPressed: () =>
-                                        _settlementCubit.verifyOrReject(
-                                      groupId: widget.groupId,
-                                      billId: detail.bill.billId,
-                                      requesterUid: currentUid,
-                                      debtorUid: item.user.uid,
-                                      isApproved: false,
-                                    ),
-                                    child: const Text('Tolak'),
-                                  ),
-                                  ElevatedButton(
-                                    style: ElevatedButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 7,
-                                      ),
-                                    ),
-                                    onPressed: () =>
-                                        _settlementCubit.verifyOrReject(
-                                      groupId: widget.groupId,
-                                      billId: detail.bill.billId,
-                                      requesterUid: currentUid,
-                                      debtorUid: item.user.uid,
-                                      isApproved: true,
-                                    ),
-                                    child: const Text('Tandai Lunas'),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (!isLast) const DashedDivider(),
-            ],
-          );
-        }),
-      ],
-    );
-  }
-
-  Widget _buildReceiptItemsSlip(RichBillDetail detail) {
-    final bill = detail.bill;
-    return ScallopedReceiptSurface(
-      topEdge: false,
-      bottomEdge: true,
-      color: AppTheme.warmSand,
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'DAFTAR MENU PESANAN',
-            style: TextStyle(
-              fontWeight: FontWeight.w900,
-              fontSize: 12,
-              letterSpacing: 1.0,
-              color: AppTheme.mutedInk,
-            ),
-          ),
-          const SizedBox(height: 12),
-          const DashedDivider(),
-          const SizedBox(height: 12),
-          ...detail.items.map((item) {
-            final assignees = detail.assignmentsByItem[item.itemId] ?? const [];
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
+                        const SizedBox(width: 12),
                         Text(
-                          '${item.qty}x ${item.itemName}',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13.5,
+                          item.priceIdr.toRupiah(),
+                          style: AppTypography.money(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
                             color: AppTheme.darkSlate,
                           ),
                         ),
-                        Text(
-                          'Dibagi ${assignees.length} orang · @ ${item.unitPrice.toCurrency(bill.currencyCode)}',
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            color: AppTheme.mutedInk,
-                          ),
-                        ),
                       ],
                     ),
                   ),
-                  Text(
-                    item.priceIdr.toRupiah(),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13.5,
-                      color: AppTheme.darkSlate,
-                    ),
-                  ),
+                  if (!isLast) const Divider(),
                 ],
-              ),
-            );
-          }),
-        ],
-      ),
+              );
+            }),
+          ),
+        ),
+      ],
     );
   }
 
@@ -1213,9 +1165,9 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Hapus Tagihan Ini?'),
+        title: const Text('Hapus Tagihan?'),
         content: Text(
-          'Tagihan "${bill.title}" beserta seluruh rincian patungannya akan dihapus permanen. Lanjutkan?',
+          'Tagihan "${bill.title}" beserta seluruh rincian patungannya akan dihapus permanen.',
         ),
         actions: [
           TextButton(
@@ -1234,7 +1186,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                 requesterUid: requesterUid,
               );
             },
-            child: const Text('Ya, Hapus'),
+            child: const Text('Hapus'),
           ),
         ],
       ),
@@ -1254,7 +1206,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           );
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Tagihan berhasil dihapus.')),
+          const SnackBar(content: Text('Tagihan dihapus.')),
         );
         if (context.canPop()) {
           context.pop();
@@ -1280,33 +1232,22 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
   }
 }
 
-class _StatusBadge extends StatelessWidget {
+class _StatusTagForPayment extends StatelessWidget {
   final PaymentStatus status;
-  const _StatusBadge({required this.status});
+  const _StatusTagForPayment({required this.status});
 
   @override
   Widget build(BuildContext context) {
-    final Color color = switch (status) {
-      PaymentStatus.unpaid => AppTheme.statusUnpaid,
-      PaymentStatus.pending => AppTheme.honeyAmber,
-      PaymentStatus.paid => AppTheme.statusPaid,
-      PaymentStatus.rejected => AppTheme.statusRejected,
+    final (Color bg, Color fg) = switch (status) {
+      PaymentStatus.unpaid => (AppTheme.apricotWash, AppTheme.statusUnpaid),
+      PaymentStatus.pending => (AppTheme.butterWash, AppTheme.honeyAmber),
+      PaymentStatus.paid => (AppTheme.sageWash, AppTheme.statusPaid),
+      PaymentStatus.rejected => (AppTheme.apricotWash, AppTheme.statusRejected),
     };
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        status.shortLabel,
-        style: TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w800,
-          color: color,
-        ),
-      ),
+    return StatusTag(
+      label: status.shortLabel,
+      backgroundColor: bg,
+      foregroundColor: fg,
     );
   }
 }
@@ -1320,19 +1261,19 @@ class _SummaryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.only(bottom: 7),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
             label,
-            style: const TextStyle(fontSize: 13, color: AppTheme.mutedInk),
+            style: const TextStyle(fontSize: 13.5, color: AppTheme.mutedInk),
           ),
           Text(
             value,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
+            style: AppTypography.money(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
               color: AppTheme.darkSlate,
             ),
           ),

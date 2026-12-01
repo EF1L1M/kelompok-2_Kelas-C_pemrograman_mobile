@@ -1,14 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/patungin_patterns.dart';
-
-// ============================================================================
-// CODE SHOWCASE & TRACEABILITY SCREEN (BUKTI DEMO / RESPONSI 6 SYARAT MINIMUM)
-// Memudahkan Anggota 1, Anggota 2, dan Anggota 3 menunjukkan lokasi file dan
-// cuplikan kode aktual (Firebase Auth + Cloud Firestore) saat sesi responsi
-// di depan dosen pengampu (BO-05 & Tabel 1.3).
-// ============================================================================
+import '../../../core/widgets/app_components.dart';
 
 class CodeShowcaseScreen extends StatelessWidget {
   const CodeShowcaseScreen({super.key});
@@ -17,59 +10,37 @@ class CodeShowcaseScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.warmCream,
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Kembali',
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+        title: const Row(
+          children: [
+            BagiTigaKanLogo(size: 26),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Bukti Kode & 6 Syarat Minimum',
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
       body: CustomScrollView(
         slivers: [
-          SliverToBoxAdapter(
-            child: OrganicWaveHeader(
-              waveDepth: 26,
-              padding: EdgeInsets.fromLTRB(
-                16,
-                MediaQuery.of(context).padding.top + 8,
-                16,
-                38,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      IconButton(
-                        tooltip: 'Kembali',
-                        icon: const Icon(
-                          Icons.arrow_back_rounded,
-                          color: AppTheme.warmCream,
-                        ),
-                        onPressed: () => Navigator.of(context).maybePop(),
-                      ),
-                      const SizedBox(width: 4),
-                      const BagiTigaKanLogo(size: 28, showSubtleBorder: true),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Text(
-                          'Bukti Kode & 6 Syarat Minimum',
-                          style: TextStyle(
-                            color: AppTheme.warmCream,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 12, right: 8),
-                    child: Text(
-                      'Ringkasan keterlacakan kode aktual BagiTigaKan (Firebase Auth, Cloud Firestore, Isolate, StreamTransformer & RBAC 2 Lapis) untuk sesi demo & responsi.',
-                      style: TextStyle(
-                        color: AppTheme.warmCream.withValues(alpha: 0.88),
-                        fontSize: 12.5,
-                        height: 1.45,
-                      ),
-                    ),
-                  ),
-                ],
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(18, 8, 18, 12),
+              child: Text(
+                'Ringkasan keterlacakan kode aktual BagiTigaKan (Firebase Auth, Cloud Firestore, Isolate, StreamTransformer & RBAC 2 Lapis).',
+                style: TextStyle(
+                  color: AppTheme.mutedInk,
+                  fontSize: 13,
+                  height: 1.45,
+                ),
               ),
             ),
           ),

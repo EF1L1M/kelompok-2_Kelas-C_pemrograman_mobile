@@ -4,18 +4,10 @@ import 'package:go_router/go_router.dart';
 import '../../../core/exceptions/auth_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/form_validator_mixin.dart';
-import '../../../core/widgets/patungin_patterns.dart';
+import '../../../core/widgets/app_components.dart';
 import '../../../repositories/auth_repository.dart';
 import '../cubit/auth_cubit.dart';
 import '../cubit/auth_state.dart';
-
-// ============================================================================
-// CUSTOM FIREBASE AUTH ACTION HANDLER (/auth-action?mode=...&oobCode=...)
-// Menggantikan template bawaan Firebase (`/__/auth/action`) untuk:
-// 1. Verifikasi Email (`mode=verifyEmail`)
-// 2. Atur Ulang Kata Sandi (`mode=resetPassword`)
-// dengan tampilan Hybrid · Botani Hangat khas BagiTigaKan.
-// ============================================================================
 
 class AuthActionScreen extends StatefulWidget {
   final String mode;
@@ -66,7 +58,7 @@ class _AuthActionScreenState extends State<AuthActionScreen>
       setState(() {
         _isLoading = false;
         _errorMessage =
-            'Tautan tidak lengkap atau sudah tidak berlaku. Coba kirim ulang tautan dari aplikasi BagiTigaKan ya.';
+            'Tautan tidak lengkap atau sudah tidak berlaku. Minta tautan baru dari BagiTigaKan.';
       });
       return;
     }
@@ -93,7 +85,7 @@ class _AuthActionScreenState extends State<AuthActionScreen>
       } else {
         setState(() {
           _isLoading = false;
-          _errorMessage = 'Jenis aksi autentikasi ($mode) belum didukung.';
+          _errorMessage = 'Jenis aksi autentikasi ini belum didukung.';
         });
       }
     } on AppAuthException catch (e) {
@@ -107,14 +99,14 @@ class _AuthActionScreenState extends State<AuthActionScreen>
       setState(() {
         _isLoading = false;
         _errorMessage =
-            'Tautan sudah kedaluwarsa atau pernah digunakan. Minta tautan baru dari aplikasi ya.';
+            'Tautan sudah kedaluwarsa atau pernah digunakan. Minta tautan baru dari aplikasi.';
       });
     }
   }
 
   String _friendlyActionError(AppAuthException e) {
     if (e.code == 'expired-action-code' || e.code == 'invalid-action-code') {
-      return 'Tautan ini sudah kedaluwarsa atau pernah dipakai sebelumnya. Silakan minta tautan baru di BagiTigaKan.';
+      return 'Tautan sudah kedaluwarsa atau pernah dipakai sebelumnya. Minta tautan baru di BagiTigaKan.';
     }
     return e.message;
   }
@@ -122,6 +114,7 @@ class _AuthActionScreenState extends State<AuthActionScreen>
   Future<void> _submitNewPassword() async {
     if (!(_formKey.currentState?.validate() ?? false) || _isSubmitting) return;
     FocusScope.of(context).unfocus();
+    AppHaptics.light();
     setState(() => _isSubmitting = true);
 
     try {
@@ -167,65 +160,31 @@ class _AuthActionScreenState extends State<AuthActionScreen>
 
     return Scaffold(
       backgroundColor: AppTheme.warmCream,
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            OrganicWaveHeader(
-              waveDepth: 32,
-              padding: EdgeInsets.fromLTRB(
-                24,
-                MediaQuery.of(context).padding.top + 24,
-                24,
-                50,
-              ),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 460),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Row(
                     children: [
-                      const Row(
-                        children: [
-                          BagiTigaKanLogo(size: 40, showSubtleBorder: true),
-                          SizedBox(width: 10),
-                          BagiTigaKanWordmark(
-                            fontSize: 19,
-                            onDark: true,
-                            showTagline: true,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 22),
-                      Text(
-                        isResetMode
-                            ? 'Atur Ulang\nKata Sandimu.'
-                            : 'Verifikasi Akun\nBagiTigaKan.',
-                        style: const TextStyle(
-                          color: AppTheme.warmCream,
-                          fontSize: 27,
-                          height: 1.2,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -0.6,
-                        ),
-                      ),
+                      BagiTigaKanLogo(size: 32),
+                      SizedBox(width: 10),
+                      BagiTigaKanWordmark(fontSize: 18),
                     ],
                   ),
-                ),
-              ),
-            ),
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 460),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 14, 24, 36),
-                  child: _buildBodyContent(
+                  const SizedBox(height: 28),
+                  _buildBodyContent(
                     isResetMode: isResetMode,
                     isSignedInVerified: authState is AuthAuthenticated,
                   ),
-                ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -236,22 +195,16 @@ class _AuthActionScreenState extends State<AuthActionScreen>
     required bool isSignedInVerified,
   }) {
     if (_isLoading) {
-      return Container(
-        padding: const EdgeInsets.all(28),
-        decoration: BoxDecoration(
-          color: AppTheme.paperWhite,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: AppTheme.softBorder),
-        ),
+      return AppSurfaceCard(
+        padding: const EdgeInsets.all(24),
         child: Column(
           children: [
-            const OrganicPebbleBadge(
-              size: 72,
-              color: AppTheme.sageWash,
-              child: SizedBox(
-                width: 28,
-                height: 28,
-                child: CircularProgressIndicator(strokeWidth: 2.8),
+            const SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.4,
+                color: AppTheme.primaryEmerald,
               ),
             ),
             const SizedBox(height: 16),
@@ -261,8 +214,8 @@ class _AuthActionScreenState extends State<AuthActionScreen>
                   : 'Memverifikasi alamat emailmu...',
               textAlign: TextAlign.center,
               style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w600,
                 color: AppTheme.darkSlate,
               ),
             ),
@@ -272,41 +225,39 @@ class _AuthActionScreenState extends State<AuthActionScreen>
     }
 
     if (_errorMessage != null) {
-      return Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: AppTheme.paperWhite,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: AppTheme.softBorder),
-        ),
+      return AppSurfaceCard(
+        padding: const EdgeInsets.all(22),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Center(
-              child: OrganicPebbleBadge(
-                size: 74,
-                color: AppTheme.apricotWash,
-                child: Icon(
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: AppTheme.apricotWash,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
                   Icons.link_off_rounded,
-                  size: 34,
+                  size: 22,
                   color: AppTheme.statusRejected,
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             const Text(
               'Tautan Tidak Berlaku',
-              textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 18,
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w700,
                 color: AppTheme.darkSlate,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             Text(
               _errorMessage!,
-              textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 13.5,
                 color: AppTheme.mutedInk,
@@ -314,12 +265,11 @@ class _AuthActionScreenState extends State<AuthActionScreen>
               ),
             ),
             const SizedBox(height: 20),
-            ElevatedButton.icon(
+            ElevatedButton(
               onPressed: () =>
                   context.go(isSignedInVerified ? '/home' : '/login'),
-              icon: const Icon(Icons.arrow_forward_rounded),
-              label: Text(
-                isSignedInVerified ? 'Kembali ke Beranda' : 'Kembali ke Login',
+              child: Text(
+                isSignedInVerified ? 'Kembali ke Beranda' : 'Kembali ke Masuk',
               ),
             ),
           ],
@@ -328,57 +278,54 @@ class _AuthActionScreenState extends State<AuthActionScreen>
     }
 
     if (_isSuccess) {
-      return Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: AppTheme.paperWhite,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: AppTheme.softBorder),
-        ),
+      return AppSurfaceCard(
+        padding: const EdgeInsets.all(22),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Center(
-              child: OrganicPebbleBadge(
-                size: 78,
-                color: AppTheme.sageWash,
-                child: Icon(
-                  Icons.verified_rounded,
-                  size: 38,
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: AppTheme.sageWash,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.check_circle_outline_rounded,
+                  size: 24,
                   color: AppTheme.primaryEmerald,
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             Text(
               isResetMode
-                  ? 'Kata Sandi Berhasil Diubah!'
-                  : 'Emailmu Sudah Terverifikasi!',
-              textAlign: TextAlign.center,
+                  ? 'Kata Sandi Diperbarui'
+                  : 'Email Terverifikasi',
               style: const TextStyle(
-                fontSize: 18.5,
-                fontWeight: FontWeight.w900,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
                 color: AppTheme.darkSlate,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             Text(
               isResetMode
-                  ? 'Sip! Sekarang kamu bisa masuk ke BagiTigaKan pakai kata sandi barumu.'
-                  : 'Akun BagiTigaKan kamu sudah aktif sepenuhnya. Yuk mulai patungan bareng teman!',
-              textAlign: TextAlign.center,
+                  ? 'Kata sandi barumu sudah tersimpan. Silakan masuk dengan kata sandi baru.'
+                  : 'Akun BagiTigaKan kamu sudah aktif dan siap digunakan.',
               style: const TextStyle(
                 fontSize: 13.5,
                 color: AppTheme.mutedInk,
                 height: 1.5,
               ),
             ),
-            const SizedBox(height: 22),
-            ElevatedButton.icon(
-              onPressed: () =>
-                  context.go(isSignedInVerified && !isResetMode ? '/home' : '/login'),
-              icon: const Icon(Icons.arrow_forward_rounded),
-              label: Text(
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: () => context
+                  .go(isSignedInVerified && !isResetMode ? '/home' : '/login'),
+              child: Text(
                 isSignedInVerified && !isResetMode
                     ? 'Lanjut ke Beranda'
                     : 'Masuk Sekarang',
@@ -389,7 +336,7 @@ class _AuthActionScreenState extends State<AuthActionScreen>
       );
     }
 
-    // Form Reset Kata Sandi (mode == 'resetPassword')
+    // Form Atur Ulang Kata Sandi
     final report = evaluatePasswordStrength(_newPasswordCtrl.text);
     final hasInput = _newPasswordCtrl.text.isNotEmpty;
     final Color barColor = !hasInput
@@ -406,25 +353,32 @@ class _AuthActionScreenState extends State<AuthActionScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_resetEmail != null && _resetEmail!.isNotEmpty) ...[
-            Center(
-              child: DashedCouponChip(
-                icon: Icons.alternate_email_rounded,
-                color: AppTheme.primaryEmerald,
-                label: _resetEmail!,
-              ),
+          const Text(
+            'Atur Ulang Kata Sandi',
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.5,
+              color: AppTheme.darkSlate,
             ),
-            const SizedBox(height: 18),
+          ),
+          if (_resetEmail != null && _resetEmail!.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              _resetEmail!,
+              style: const TextStyle(fontSize: 13.5, color: AppTheme.mutedInk),
+            ),
           ],
+          const SizedBox(height: 20),
           const Text(
             'Kata Sandi Baru',
             style: TextStyle(
               fontSize: 13,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               color: AppTheme.darkSlate,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           TextFormField(
             controller: _newPasswordCtrl,
             obscureText: _obscurePassword,
@@ -432,12 +386,13 @@ class _AuthActionScreenState extends State<AuthActionScreen>
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               hintText: 'Min. 8 karakter (A-Z, a-z, 0-9)',
-              prefixIcon: const Icon(Icons.lock_outline_rounded),
               suffixIcon: IconButton(
                 icon: Icon(
                   _obscurePassword
                       ? Icons.visibility_off_outlined
                       : Icons.visibility_outlined,
+                  size: 20,
+                  color: AppTheme.mutedInk,
                 ),
                 onPressed: () =>
                     setState(() => _obscurePassword = !_obscurePassword),
@@ -445,13 +400,9 @@ class _AuthActionScreenState extends State<AuthActionScreen>
             ),
           ),
           const SizedBox(height: 10),
-          Container(
+          AppSurfaceCard(
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppTheme.paperWhite,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppTheme.softBorder),
-            ),
+            radius: 12,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -459,18 +410,14 @@ class _AuthActionScreenState extends State<AuthActionScreen>
                   children: [
                     const Text(
                       'Kekuatan Sandi',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.mutedInk,
-                      ),
+                      style: TextStyle(fontSize: 12, color: AppTheme.mutedInk),
                     ),
                     const Spacer(),
                     Text(
                       hasInput ? report.label : 'Belum diisi',
                       style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
                         color: hasInput ? barColor : AppTheme.mutedInk,
                       ),
                     ),
@@ -482,7 +429,7 @@ class _AuthActionScreenState extends State<AuthActionScreen>
                     final active = hasInput && i < report.score;
                     return Expanded(
                       child: Container(
-                        height: 5,
+                        height: 4,
                         margin: EdgeInsets.only(right: i < 3 ? 5 : 0),
                         decoration: BoxDecoration(
                           color: active ? barColor : AppTheme.warmSand,
@@ -495,16 +442,16 @@ class _AuthActionScreenState extends State<AuthActionScreen>
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           const Text(
             'Konfirmasi Kata Sandi Baru',
             style: TextStyle(
               fontSize: 13,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               color: AppTheme.darkSlate,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           TextFormField(
             controller: _confirmPasswordCtrl,
             obscureText: _obscureConfirm,
@@ -520,12 +467,13 @@ class _AuthActionScreenState extends State<AuthActionScreen>
             },
             decoration: InputDecoration(
               hintText: 'Ulangi kata sandi baru',
-              prefixIcon: const Icon(Icons.lock_reset_rounded),
               suffixIcon: IconButton(
                 icon: Icon(
                   _obscureConfirm
                       ? Icons.visibility_off_outlined
                       : Icons.visibility_outlined,
+                  size: 20,
+                  color: AppTheme.mutedInk,
                 ),
                 onPressed: () =>
                     setState(() => _obscureConfirm = !_obscureConfirm),
@@ -533,9 +481,9 @@ class _AuthActionScreenState extends State<AuthActionScreen>
             ),
           ),
           const SizedBox(height: 22),
-          ElevatedButton.icon(
+          ElevatedButton(
             onPressed: _isSubmitting ? null : _submitNewPassword,
-            icon: _isSubmitting
+            child: _isSubmitting
                 ? const SizedBox(
                     width: 18,
                     height: 18,
@@ -544,10 +492,7 @@ class _AuthActionScreenState extends State<AuthActionScreen>
                       color: Colors.white,
                     ),
                   )
-                : const Icon(Icons.check_circle_outline_rounded),
-            label: Text(
-              _isSubmitting ? 'Menyimpan...' : 'Simpan Kata Sandi Baru',
-            ),
+                : const Text('Simpan Kata Sandi Baru'),
           ),
         ],
       ),

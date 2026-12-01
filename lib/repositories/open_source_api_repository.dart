@@ -70,7 +70,7 @@ class OpenSourceApiRepository {
           quoteCurrency: 'IDR',
           rateToIdr: 1.0,
           rateDate: DateTime.now(),
-          sourceEndpoint: 'Mata Uang Lokal (IDR = 1.0)',
+          sourceEndpoint: 'Rupiah (tanpa konversi)',
         ),
       );
     }
@@ -118,7 +118,7 @@ class OpenSourceApiRepository {
               quoteCurrency: 'IDR',
               rateToIdr: parsedRate,
               rateDate: parsedDate,
-              sourceEndpoint: 'Kurs Pasar Terkini (Live)',
+              sourceEndpoint: 'Kurs hari ini',
             ),
             executionTimeMs: sw.elapsedMilliseconds,
           );
@@ -137,7 +137,7 @@ class OpenSourceApiRepository {
         quoteCurrency: 'IDR',
         rateToIdr: fallbackRate,
         rateDate: DateTime.now(),
-        sourceEndpoint: 'Kurs Referensi Tersimpan (Dikunci pada Tagihan)',
+        sourceEndpoint: 'Kurs cadangan (offline)',
       ),
       isFromFallbackCache: true,
       executionTimeMs: sw.elapsedMilliseconds,

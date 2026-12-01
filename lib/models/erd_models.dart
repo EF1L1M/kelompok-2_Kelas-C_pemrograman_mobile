@@ -68,7 +68,7 @@ enum BillStatus {
 
   String get label => switch (this) {
         BillStatus.open => 'Belum Lunas',
-        BillStatus.settled => 'Lunas Semua',
+        BillStatus.settled => 'Semua Lunas',
       };
 
   static BillStatus fromString(String value) =>
@@ -757,7 +757,7 @@ enum DebtPaymentStatus {
   rejected;
 
   String get label => switch (this) {
-        DebtPaymentStatus.pending => 'Menunggu Konfirmasi',
+        DebtPaymentStatus.pending => 'Menunggu Dicek',
         DebtPaymentStatus.confirmed => 'Diterima',
         DebtPaymentStatus.rejected => 'Ditolak',
       };

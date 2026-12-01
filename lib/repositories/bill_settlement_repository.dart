@@ -813,7 +813,7 @@ class BillSettlementRepository {
       if (bill.creatorUid != requesterUid) {
         throw const AppAuthException(
           code: 'permission-denied',
-          message: 'Hanya pembuat tagihan yang dapat mengirim pengingat.',
+          message: 'Hanya Yang Bayar Dulu yang dapat mengirim pengingat.',
         );
       }
 
@@ -873,7 +873,7 @@ class BillSettlementRepository {
         throw const AppAuthException(
           code: 'permission-denied',
           message:
-              'Hanya pembuat tagihan atau Admin Grup yang dapat menghapus tagihan.',
+              'Hanya Yang Bayar Dulu atau Admin Grup yang dapat menghapus tagihan.',
         );
       }
 
@@ -1014,7 +1014,7 @@ class BillSettlementRepository {
 
     buffer
       ..writeln('')
-      ..write('Dihitung adil hingga Rp 0 via BagiTigaKan (÷ split_fairly(n))');
+      ..write('Dibagi adil pakai BagiTigaKan — https://bagitigakan.web.app');
     return buffer.toString();
   }
 }

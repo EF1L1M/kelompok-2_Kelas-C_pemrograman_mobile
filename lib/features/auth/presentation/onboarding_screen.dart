@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/patungin_patterns.dart';
+import '../../../core/widgets/app_components.dart';
 import '../cubit/auth_cubit.dart';
 
 class OnboardingScreen extends StatefulWidget {
@@ -16,43 +16,26 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final PageController _controller = PageController();
   int _currentPage = 0;
 
-  static const List<Map<String, dynamic>> _slides = [
-    {
-      'icon': Icons.document_scanner_rounded,
-      'badge': 'Catat Struk & Kurs Otomatis',
-      'title': 'Foto atau catat struk,\nkurs otomatis.',
-      'desc':
-          'Foto struk makan bareng atau belanja luar negeri, lalu menu, pajak, dan kurs otomatis terisi dalam Rupiah tanpa hitung manual.',
-      'blobBg': AppTheme.sageWash,
-      'accent': AppTheme.primaryEmerald,
-      'pillA': 'USD → IDR',
-      'pillB': 'Scan Struk',
-    },
-    {
-      'icon': Icons.pie_chart_outline_rounded,
-      'badge': 'Adil Tanpa Selisih Rp 0',
-      'title': 'Bagi sesuai porsi,\nbukan pukul rata.',
-      'desc':
-          'Cukup tandai siapa pesan apa. Pajak restoran (PB1), biaya layanan, dan diskon promo otomatis terbagi sesuai porsi tanpa selisih.',
-      'blobBg': AppTheme.apricotWash,
-      'accent': AppTheme.terracotta,
-      'pillA': 'PB1 10%',
-      'pillB': 'Selisih Rp 0',
-    },
-    {
-      'icon': Icons.notifications_active_outlined,
-      'badge': 'Pelunasan Langsung',
-      'title': 'Ingatkan teman\ntanpa rasa canggung.',
-      'desc':
-          'Pantau siapa yang sudah transfer atau menunggu dicek secara langsung, dan kirim pengingat ramah cukup dengan satu ketukan.',
-      'blobBg': AppTheme.butterWash,
-      'accent': AppTheme.honeyAmber,
-      'pillA': 'Lunas!',
-      'pillB': 'Pengingat Ramah',
-    },
+  static const List<({String title, String desc})> _slides = [
+    (
+      title: 'Pindai struk, kurs otomatis ke Rupiah.',
+      desc:
+          'Foto struk makan bareng atau belanja luar negeri. Item, pajak, dan konversi kurs langsung terisi tanpa hitung manual.',
+    ),
+    (
+      title: 'Bagi sesuai pesanan, bukan pukul rata.',
+      desc:
+          'Tandai siapa pesan apa. Pajak, biaya layanan, dan diskon otomatis terbagi proporsional tanpa selisih Rp 1 pun.',
+    ),
+    (
+      title: 'Pantau pelunasan tanpa rasa canggung.',
+      desc:
+          'Lihat saldo harus dibayar dan harus diterima secara langsung, bayar lunas atau sebagian, lalu tandai selesai dalam satu ketukan.',
+    ),
   ];
 
   void _finishOnboarding() {
+    AppHaptics.light();
     context.read<AuthCubit>().completeOnboarding();
     context.go('/login');
   }
@@ -65,216 +48,346 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final activeSlide = _slides[_currentPage];
-    final activeAccent = activeSlide['accent'] as Color;
-
     return Scaffold(
       backgroundColor: AppTheme.warmCream,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
+            constraints: const BoxConstraints(maxWidth: 460),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
               child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Row(
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      BagiTigaKanLogo(size: 36),
-                      SizedBox(width: 9),
-                      BagiTigaKanWordmark(fontSize: 18),
+                      const Row(
+                        children: [
+                          BagiTigaKanLogo(size: 32),
+                          SizedBox(width: 10),
+                          BagiTigaKanWordmark(fontSize: 18),
+                        ],
+                      ),
+                      TextButton(
+                        onPressed: _finishOnboarding,
+                        child: const Text('Lewati'),
+                      ),
                     ],
                   ),
-                  TextButton(
-                    onPressed: _finishOnboarding,
-                    child: const Text('Lewati'),
+                  Expanded(
+                    child: PageView.builder(
+                      controller: _controller,
+                      itemCount: _slides.length,
+                      onPageChanged: (idx) =>
+                          setState(() => _currentPage = idx),
+                      itemBuilder: (context, index) {
+                        final slide = _slides[index];
+                        return Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildPreviewCard(index),
+                            const SizedBox(height: 32),
+                            Text(
+                              slide.title,
+                              style: const TextStyle(
+                                fontSize: 24,
+                                height: 1.22,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.6,
+                                color: AppTheme.darkSlate,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              slide.desc,
+                              style: const TextStyle(
+                                fontSize: 14.5,
+                                color: AppTheme.mutedInk,
+                                height: 1.55,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
-                ],
-              ),
-              Expanded(
-                child: PageView.builder(
-                  controller: _controller,
-                  itemCount: _slides.length,
-                  onPageChanged: (idx) => setState(() => _currentPage = idx),
-                  itemBuilder: (context, index) {
-                    final slide = _slides[index];
-                    final Color blobBg = slide['blobBg'] as Color;
-                    final Color accent = slide['accent'] as Color;
-
-                    return Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        // Ilustrasi organik berlapis (non-kotak)
-                        SizedBox(
-                          height: 220,
-                          width: 260,
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              Transform.rotate(
-                                angle: index.isEven ? -0.14 : 0.14,
-                                child: OrganicPebbleBadge(
-                                  size: 180,
-                                  color: blobBg,
-                                  variant: index,
-                                  child: const SizedBox.shrink(),
-                                ),
-                              ),
-                              Container(
-                                width: 126,
-                                height: 126,
-                                decoration: BoxDecoration(
-                                  color: AppTheme.paperWhite,
-                                  shape: BoxShape.circle,
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: accent.withValues(alpha: 0.14),
-                                      blurRadius: 26,
-                                      offset: const Offset(0, 10),
-                                    ),
-                                  ],
-                                ),
-                                child: Icon(
-                                  slide['icon'] as IconData,
-                                  size: 56,
-                                  color: accent,
-                                ),
-                              ),
-                              Positioned(
-                                top: 20,
-                                right: 12,
-                                child: Transform.rotate(
-                                  angle: 0.08,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 6,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.paperWhite,
-                                      borderRadius: BorderRadius.circular(20),
-                                      border: Border.all(
-                                        color: accent.withValues(alpha: 0.35),
-                                      ),
-                                    ),
-                                    child: Text(
-                                      slide['pillA'] as String,
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: accent,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Positioned(
-                                bottom: 18,
-                                left: 8,
-                                child: Transform.rotate(
-                                  angle: -0.07,
-                                  child: InkStampBadge(
-                                    text: slide['pillB'] as String,
-                                    color: accent,
-                                    angleRadians: 0,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        Text(
-                          (slide['badge'] as String).toUpperCase(),
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.1,
-                            color: accent,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          slide['title'] as String,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 27,
-                            height: 1.18,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -0.7,
-                            color: AppTheme.darkSlate,
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Text(
-                            slide['desc'] as String,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 14.5,
-                              color: AppTheme.mutedInk,
-                              height: 1.55,
+                  Row(
+                    children: [
+                      Row(
+                        children: List.generate(
+                          _slides.length,
+                          (i) => AnimatedContainer(
+                            duration: const Duration(milliseconds: 240),
+                            curve: Curves.easeOutCubic,
+                            margin: const EdgeInsets.only(right: 6),
+                            width: _currentPage == i ? 24 : 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: _currentPage == i
+                                  ? AppTheme.primaryEmerald
+                                  : AppTheme.softBorder,
+                              borderRadius: BorderRadius.circular(8),
                             ),
                           ),
                         ),
-                      ],
-                    );
-                  },
-                ),
+                      ),
+                      const Spacer(),
+                      ElevatedButton(
+                        onPressed: () {
+                          AppHaptics.selection();
+                          if (_currentPage < _slides.length - 1) {
+                            _controller.nextPage(
+                              duration: const Duration(milliseconds: 280),
+                              curve: Curves.easeOutCubic,
+                            );
+                          } else {
+                            _finishOnboarding();
+                          }
+                        },
+                        child: Text(
+                          _currentPage == _slides.length - 1
+                              ? 'Mulai Sekarang'
+                              : 'Lanjut',
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(
-                  _slides.length,
-                  (i) => AnimatedContainer(
-                    duration: const Duration(milliseconds: 280),
-                    curve: Curves.easeOutCubic,
-                    margin: const EdgeInsets.symmetric(horizontal: 4),
-                    width: _currentPage == i ? 30 : 9,
-                    height: 9,
-                    decoration: BoxDecoration(
-                      color: _currentPage == i
-                          ? activeAccent
-                          : const Color(0xFFD6CEC0),
-                      borderRadius: BorderRadius.circular(20),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Pratinjau UI produk nyata — menggantikan ilustrasi blob/ikon generik.
+  Widget _buildPreviewCard(int index) {
+    return switch (index) {
+      0 => AppSurfaceCard(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(
+                    Icons.document_scanner_outlined,
+                    size: 18,
+                    color: AppTheme.primaryEmerald,
+                  ),
+                  SizedBox(width: 8),
+                  Text(
+                    'Hasil Pindai Struk',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.primaryEmerald,
                     ),
                   ),
-                ),
+                  Spacer(),
+                  StatusTag(
+                    label: 'USD → IDR',
+                    backgroundColor: AppTheme.warmSand,
+                    foregroundColor: AppTheme.darkSlate,
+                  ),
+                ],
               ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: activeAccent,
+              const SizedBox(height: 14),
+              _previewLine('Kopi Susu Gula Aren ×2', 'Rp 44.000'),
+              const SizedBox(height: 8),
+              _previewLine('Croissant Almond', 'Rp 32.000'),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: DashedDivider(),
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Total Tagihan',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.mutedInk,
+                    ),
                   ),
-                  onPressed: () {
-                    if (_currentPage < _slides.length - 1) {
-                      _controller.nextPage(
-                        duration: const Duration(milliseconds: 340),
-                        curve: Curves.easeOutCubic,
-                      );
-                    } else {
-                      _finishOnboarding();
-                    }
-                  },
-                  child: Text(
-                    _currentPage == _slides.length - 1
-                        ? 'Mulai Pakai BagiTigaKan'
-                        : 'Lanjut',
+                  Text(
+                    'Rp 83.600',
+                    style: AppTypography.money(
+                      fontSize: 16,
+                      color: AppTheme.darkSlate,
+                    ),
                   ),
-                ),
+                ],
               ),
             ],
           ),
         ),
+      1 => AppSurfaceCard(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Text(
+                    'Pembagian Proporsional',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.darkSlate,
+                    ),
+                  ),
+                  Spacer(),
+                  StatusTag(
+                    label: 'Selisih Rp 0',
+                    backgroundColor: AppTheme.sageWash,
+                    foregroundColor: AppTheme.primaryEmerald,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              _previewPerson('AP', 'Andi Pratama', 'Rp 48.400', 'Yang Bayar Dulu'),
+              const SizedBox(height: 10),
+              _previewPerson('BS', 'Budi Santoso', 'Rp 35.200', 'Termasuk PB1 10%'),
+            ],
           ),
         ),
-      ),
+      _ => AppSurfaceCard(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Status Pelunasan Grup',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.darkSlate,
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Row(
+                children: [
+                  UserAvatar(initials: 'CL', photoUrl: '', radius: 17),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Citra Lestari',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  StatusTag(
+                    label: 'Lunas',
+                    backgroundColor: AppTheme.sageWash,
+                    foregroundColor: AppTheme.primaryEmerald,
+                  ),
+                ],
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 10),
+                child: Divider(),
+              ),
+              Row(
+                children: [
+                  const UserAvatar(initials: 'BS', photoUrl: '', radius: 17),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Budi Santoso',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          'Rp 35.200 · QRIS',
+                          style: AppTypography.money(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: AppTheme.mutedInk,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const StatusTag(
+                    label: 'Menunggu Dicek',
+                    backgroundColor: AppTheme.butterWash,
+                    foregroundColor: AppTheme.honeyAmber,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+    };
+  }
+
+  Widget _previewLine(String name, String price) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          name,
+          style: const TextStyle(fontSize: 13.5, color: AppTheme.darkSlate),
+        ),
+        Text(
+          price,
+          style: AppTypography.money(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.darkSlate,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _previewPerson(
+    String initials,
+    String name,
+    String amount,
+    String note,
+  ) {
+    return Row(
+      children: [
+        UserAvatar(initials: initials, photoUrl: '', radius: 17),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                name,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                note,
+                style: const TextStyle(fontSize: 11.5, color: AppTheme.mutedInk),
+              ),
+            ],
+          ),
+        ),
+        Text(
+          amount,
+          style: AppTypography.money(
+            fontSize: 14,
+            color: AppTheme.primaryEmerald,
+          ),
+        ),
+      ],
     );
   }
 }

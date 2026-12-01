@@ -7,7 +7,7 @@ import '../../../core/extensions/format_extensions.dart';
 import '../../../core/firebase/firebase_config.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/form_validator_mixin.dart';
-import '../../../core/widgets/patungin_patterns.dart';
+import '../../../core/widgets/app_components.dart';
 import '../../../models/erd_models.dart';
 import '../../../repositories/bill_settlement_repository.dart';
 import '../../auth/cubit/auth_cubit.dart';
@@ -39,7 +39,13 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
 
     if (currentUser == null) {
       return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+        backgroundColor: AppTheme.warmCream,
+        body: SafeArea(
+          child: Padding(
+            padding: EdgeInsets.all(20),
+            child: SkeletonCardList(count: 4, cardHeight: 92),
+          ),
+        ),
       );
     }
 
@@ -68,238 +74,188 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
 
         return Scaffold(
           backgroundColor: AppTheme.warmCream,
-          body: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 780),
-              child: CustomScrollView(
-            slivers: [
-              // 1. Header Gelombang Organik + Saldo Editorial Terbuka (bukan kotak gelap kaku)
-              SliverToBoxAdapter(
-                child: _buildCurvedHeroSection(
-                  context,
-                  currentUser,
-                  groupState,
-                ),
-              ),
-
-              // 2. Tombol Aksi Pil Cepat (Buat Grup & Gabung via Kode)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: () => _showCreateGroupDialog(context),
-                          icon: const Icon(Icons.add_circle_outline_rounded, size: 19),
-                          label: const Text('Buat Grup'),
+          body: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 740),
+                child: CustomScrollView(
+                  slivers: [
+                    // 1. Header Ramping & Tenang
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+                        child: _buildTopHeader(
+                          context,
+                          currentUser,
+                          groupState.unreadNotifCount,
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: AppTheme.paperWhite,
-                          ),
-                          onPressed: () => _showJoinGroupDialog(context),
-                          icon: const Icon(Icons.confirmation_num_outlined, size: 19),
-                          label: const Text('Gabung Kode'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+                    ),
 
-              // 3. Tagihan Aktif dalam Pola Strip Tiket Horizontal (memecah ritme vertikal!)
-              if (actionableBills.isNotEmpty)
-                SliverToBoxAdapter(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 22, 20, 10),
+                    // 2. Kartu Ringkasan Saldo (Editorial & Tabular)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: _buildBalanceCard(groupState.overallBalance),
+                      ),
+                    ),
+
+                    // 3. Aksi Cepat (Buat Grup & Gabung Kode)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
                         child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text(
-                              'Perlu Perhatian',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: -0.4,
-                                color: AppTheme.darkSlate,
+                            Expanded(
+                              child: ElevatedButton.icon(
+                                onPressed: () {
+                                  AppHaptics.selection();
+                                  _showCreateGroupDialog(context);
+                                },
+                                icon: const Icon(Icons.add_rounded, size: 19),
+                                label: const Text('Buat Grup'),
                               ),
                             ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 11,
-                                vertical: 4,
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () {
+                                  AppHaptics.selection();
+                                  _showJoinGroupDialog(context);
+                                },
+                                icon: const Icon(
+                                  Icons.key_outlined,
+                                  size: 18,
+                                ),
+                                label: const Text('Gabung Kode'),
                               ),
-                              decoration: BoxDecoration(
-                                color: AppTheme.butterWash,
-                                borderRadius: BorderRadius.circular(20),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    // 4. Perlu Perhatian (Horizontal Strip Rapi)
+                    if (actionableBills.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(20, 22, 20, 10),
+                              child: SectionHeader(
+                                title: 'Perlu Perhatian',
+                                trailing: StatusTag(
+                                  label: '${actionableBills.length} tagihan',
+                                  backgroundColor: AppTheme.warmSand,
+                                  foregroundColor: AppTheme.darkSlate,
+                                ),
                               ),
-                              child: Text(
-                                '${actionableBills.length} tagihan',
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF9A6108),
+                            ),
+                            SizedBox(
+                              height: 112,
+                              child: ListView.separated(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 20),
+                                scrollDirection: Axis.horizontal,
+                                itemCount: actionableBills.length,
+                                separatorBuilder: (_, __) =>
+                                    const SizedBox(width: 10),
+                                itemBuilder: (context, idx) =>
+                                    _buildActionableCard(
+                                  context,
+                                  actionableBills[idx],
                                 ),
                               ),
                             ),
                           ],
                         ),
                       ),
-                      SizedBox(
-                        height: 146,
-                        child: ListView.separated(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          scrollDirection: Axis.horizontal,
-                          itemCount: actionableBills.length,
-                          separatorBuilder: (_, __) => const SizedBox(width: 12),
-                          itemBuilder: (context, idx) =>
-                              _buildActionableTicket(
-                            context,
-                            actionableBills[idx],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
 
-              // 4. Header & Pencarian Pil untuk Daftar Grup Patungan
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 26, 20, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Grup Patungan (${groupState.groups.length})',
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -0.4,
-                              color: AppTheme.darkSlate,
+                    // 5. Header & Pencarian Daftar Grup
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 24, 20, 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SectionHeader(
+                              title: 'Grup Patungan (${groupState.groups.length})',
                             ),
-                          ),
-                        ],
-                      ),
-                      if (groupState.groups.length > 1) ...[
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _searchCtrl,
-                          onChanged: (val) =>
-                              setState(() => _searchQuery = val),
-                          decoration: InputDecoration(
-                            hintText: 'Cari nama grup atau kode...',
-                            prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(30),
-                              borderSide:
-                                  const BorderSide(color: AppTheme.softBorder),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(30),
-                              borderSide:
-                                  const BorderSide(color: AppTheme.softBorder),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(30),
-                              borderSide: const BorderSide(
-                                color: AppTheme.primaryEmerald,
-                                width: 1.8,
+                            if (groupState.groups.length > 1) ...[
+                              const SizedBox(height: 10),
+                              TextField(
+                                controller: _searchCtrl,
+                                onChanged: (val) =>
+                                    setState(() => _searchQuery = val),
+                                decoration: InputDecoration(
+                                  hintText: 'Cari nama grup atau kode...',
+                                  isDense: true,
+                                  prefixIcon: const Icon(
+                                    Icons.search_rounded,
+                                    size: 20,
+                                    color: AppTheme.mutedInk,
+                                  ),
+                                  suffixIcon: _searchQuery.isNotEmpty
+                                      ? IconButton(
+                                          icon: const Icon(
+                                            Icons.close_rounded,
+                                            size: 18,
+                                          ),
+                                          onPressed: () {
+                                            _searchCtrl.clear();
+                                            setState(() => _searchQuery = '');
+                                          },
+                                        )
+                                      : null,
+                                ),
                               ),
-                            ),
-                            suffixIcon: _searchQuery.isNotEmpty
-                                ? IconButton(
-                                    icon: const Icon(
-                                      Icons.clear_rounded,
-                                      size: 18,
-                                    ),
-                                    onPressed: () {
-                                      _searchCtrl.clear();
-                                      setState(() => _searchQuery = '');
-                                    },
-                                  )
-                                : null,
-                          ),
+                            ],
+                          ],
                         ),
-                      ],
-                    ],
-                  ),
+                      ),
+                    ),
+
+                    // 6. Daftar Grup
+                    if (filteredGroups.isEmpty)
+                      SliverToBoxAdapter(
+                        child: EmptyStateView(
+                          icon: Icons.groups_outlined,
+                          title: groupState.groups.isEmpty
+                              ? 'Belum ada grup patungan'
+                              : 'Grup tidak ditemukan',
+                          subtitle: groupState.groups.isEmpty
+                              ? 'Buat grup baru untuk nongkrong, kos, atau liburan — atau gabung memakai kode undangan temanmu.'
+                              : 'Tidak ada grup yang cocok dengan "$_searchQuery".',
+                        ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(20, 2, 20, 40),
+                        sliver: SliverList.separated(
+                          itemCount: filteredGroups.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            final group = filteredGroups[index];
+                            return _buildGroupRowCard(
+                              context,
+                              group: group,
+                              currentUser: currentUser,
+                              groupBalance:
+                                  groupState.balanceForGroup(group.groupId),
+                              pendingCount: groupState
+                                  .pendingIncomingCountForGroup(
+                                group.groupId,
+                                currentUser.uid,
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
                 ),
               ),
-
-              // 5. Daftar Grup dalam Pola Permukaan Organik Berwarna Pastel Hangat
-              if (filteredGroups.isEmpty)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(28, 28, 28, 48),
-                    child: Column(
-                      children: [
-                        const OrganicPebbleBadge(
-                          size: 84,
-                          color: AppTheme.warmSand,
-                          variant: 0,
-                          child: Icon(
-                            Icons.groups_2_outlined,
-                            size: 40,
-                            color: AppTheme.mutedInk,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          groupState.groups.isEmpty
-                              ? 'Belum Ada Grup Patungan'
-                              : 'Grup Tidak Ditemukan',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w900,
-                            fontSize: 16.5,
-                            color: AppTheme.darkSlate,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          groupState.groups.isEmpty
-                              ? 'Bikin grup baru buat nongkrong, kos, atau liburan — atau gabung pakai kode undangan dari temanmu.'
-                              : 'Tidak ada grup yang cocok dengan "$_searchQuery".',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            color: AppTheme.mutedInk,
-                            height: 1.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 44),
-                  sliver: SliverList.builder(
-                    itemCount: filteredGroups.length,
-                    itemBuilder: (context, index) {
-                      final group = filteredGroups[index];
-                      return _buildOrganicGroupBand(
-                        context,
-                        group: group,
-                        currentUser: currentUser,
-                        groupBalance: groupState.balanceForGroup(group.groupId),
-                        index: index,
-                      );
-                    },
-                  ),
-                ),
-            ],
-          ),
             ),
           ),
         );
@@ -307,270 +263,181 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
     );
   }
 
-  Widget _buildCurvedHeroSection(
+  Widget _buildTopHeader(
     BuildContext context,
     AppUser activeUser,
-    GroupDashboardState groupState,
+    int unreadCount,
   ) {
-    final balance = groupState.overallBalance;
+    final firstName = activeUser.fullName.trim().split(RegExp(r'\s+')).first;
+
+    return Row(
+      children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => _showProfileSheet(context, activeUser),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
+            child: Row(
+              children: [
+                UserAvatar(
+                  initials: activeUser.initials,
+                  photoUrl: activeUser.photoUrl,
+                  radius: 19,
+                ),
+                const SizedBox(width: 10),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      firstName,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                        color: AppTheme.darkSlate,
+                      ),
+                    ),
+                    const BagiTigaKanWordmark(fontSize: 12),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const Spacer(),
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            IconButton(
+              tooltip: 'Notifikasi',
+              style: IconButton.styleFrom(
+                backgroundColor: AppTheme.paperWhite,
+                foregroundColor: AppTheme.darkSlate,
+                side: const BorderSide(color: AppTheme.softBorder),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: () => context.push('/notifications'),
+              icon: const Icon(Icons.notifications_none_rounded, size: 21),
+            ),
+            if (unreadCount > 0)
+              Positioned(
+                right: -2,
+                top: -2,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5.5,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppTheme.terracotta,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppTheme.warmCream, width: 1.5),
+                  ),
+                  child: Text(
+                    unreadCount > 99 ? '99+' : '$unreadCount',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(width: 8),
+        IconButton(
+          tooltip: 'Profil & Akun',
+          style: IconButton.styleFrom(
+            backgroundColor: AppTheme.paperWhite,
+            foregroundColor: AppTheme.darkSlate,
+            side: const BorderSide(color: AppTheme.softBorder),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          onPressed: () => _showProfileSheet(context, activeUser),
+          icon: const Icon(Icons.tune_rounded, size: 20),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBalanceCard(UserBalanceSummary balance) {
     final net = balance.netBalanceIdr;
     final isPositive = net > 0;
     final isNegative = net < 0;
-    final firstName = activeUser.fullName.trim().split(RegExp(r'\s+')).first;
 
-    return OrganicWaveHeader(
-      waveDepth: 30,
-      padding: EdgeInsets.fromLTRB(
-        20,
-        MediaQuery.of(context).padding.top + 14,
-        20,
-        48,
-      ),
+    final String statusLabel = isPositive
+        ? 'Harus Diterima'
+        : (isNegative ? 'Harus Dibayar' : 'Semua Lunas');
+    final Color statusBg = isPositive
+        ? AppTheme.sageWash
+        : (isNegative ? AppTheme.apricotWash : AppTheme.warmSand);
+    final Color statusFg = isPositive
+        ? AppTheme.primaryEmerald
+        : (isNegative ? AppTheme.terracotta : AppTheme.mutedInk);
+
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Identitas merek BagiTigaKan + tagline kecil di puncak beranda
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const BagiTigaKanLogo(size: 30, showSubtleBorder: true),
-              const SizedBox(width: 9),
-              const BagiTigaKanWordmark(fontSize: 16.5, onDark: true),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
+              const Text(
+                'Ringkasan Saldo',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: AppTheme.mutedInk,
                 ),
-                decoration: BoxDecoration(
-                  color: AppTheme.warmCream.withValues(alpha: 0.13),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: const Text(
-                  '÷ split_fairly(n)',
-                  style: TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.warmCream,
-                  ),
-                ),
+              ),
+              StatusTag(
+                label: statusLabel,
+                backgroundColor: statusBg,
+                foregroundColor: statusFg,
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          // Baris sapaan manusiawi + tombol notifikasi & profil bulat
-          Row(
-            children: [
-              InkWell(
-                borderRadius: BorderRadius.circular(24),
-                onTap: () => _showProfileSheet(context, activeUser),
-                child: Row(
-                  children: [
-                    UserAvatar(
-                      initials: activeUser.initials,
-                      photoUrl: activeUser.photoUrl,
-                      radius: 21,
-                      backgroundColor: AppTheme.butterWash,
-                      foregroundColor: AppTheme.deepForest,
-                      fontSize: 14,
-                    ),
-                    const SizedBox(width: 11),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${timeBasedGreeting()},',
-                          style: TextStyle(
-                            color: AppTheme.warmCream.withValues(alpha: 0.78),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        Text(
-                          firstName,
-                          style: const TextStyle(
-                            color: AppTheme.warmCream,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const Spacer(),
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  IconButton(
-                    tooltip: 'Notifikasi',
-                    style: IconButton.styleFrom(
-                      backgroundColor:
-                          AppTheme.warmCream.withValues(alpha: 0.14),
-                      foregroundColor: AppTheme.warmCream,
-                    ),
-                    onPressed: () => context.push('/notifications'),
-                    icon: const Icon(Icons.notifications_none_rounded),
-                  ),
-                  if (groupState.unreadNotifCount > 0)
-                    Positioned(
-                      right: 2,
-                      top: 2,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5.5,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppTheme.terracotta,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: AppTheme.deepForest,
-                            width: 1.5,
-                          ),
-                        ),
-                        child: Text(
-                          groupState.unreadNotifCount > 99
-                              ? '99+'
-                              : '${groupState.unreadNotifCount}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(width: 6),
-              IconButton(
-                tooltip: 'Profil & Akun',
-                style: IconButton.styleFrom(
-                  backgroundColor: AppTheme.warmCream.withValues(alpha: 0.14),
-                  foregroundColor: AppTheme.warmCream,
-                ),
-                onPressed: () => _showProfileSheet(context, activeUser),
-                icon: const Icon(Icons.tune_rounded, size: 20),
-              ),
-            ],
+          const SizedBox(height: 6),
+          Text(
+            '${isPositive ? "+" : ""}${net.toRupiah()}',
+            style: AppTypography.money(
+              fontSize: 30,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.9,
+              color: isNegative ? AppTheme.terracotta : AppTheme.darkSlate,
+            ),
           ),
-
-          const SizedBox(height: 24),
-
-          // Tipografi Saldo Bersih Terbuka (tanpa kotak dalam kotak!)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 14),
+            child: Divider(),
+          ),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Ringkasan Saldo',
+                    const Text(
+                      'Harus Dibayar',
                       style: TextStyle(
-                        color: AppTheme.warmCream.withValues(alpha: 0.78),
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                        color: AppTheme.mutedInk,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 3),
                     Text(
-                      '${isPositive ? "+" : ""}${net.toRupiah()}',
-                      style: TextStyle(
-                        color: isPositive
-                            ? const Color(0xFF9AF0C7)
-                            : isNegative
-                                ? const Color(0xFFFFC1AE)
-                                : AppTheme.warmCream,
-                        fontSize: 30,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -1.0,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Transform.rotate(
-                angle: -0.04,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isPositive
-                        ? const Color(0xFF2B8A68)
-                        : isNegative
+                      balance.totalYouOweIdr.toRupiah(),
+                      style: AppTypography.money(
+                        fontSize: 15.5,
+                        color: balance.totalYouOweIdr > 0
                             ? AppTheme.terracotta
-                            : AppTheme.warmCream.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    isPositive
-                        ? 'Akan Diterima'
-                        : isNegative
-                            ? 'Harus Dibayar'
-                            : 'Semua Lunas',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 18),
-          DashedDivider(color: AppTheme.warmCream.withValues(alpha: 0.22)),
-          const SizedBox(height: 14),
-
-          // Ledger Utang & Piutang sebaris (menggantikan 2 kotak merah-hijau generik)
-          Row(
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Container(
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        color: AppTheme.terracotta.withValues(alpha: 0.28),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.north_east_rounded,
-                        size: 16,
-                        color: Color(0xFFFFC1AE),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Harus Dibayar',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: AppTheme.warmCream.withValues(alpha: 0.72),
-                            ),
-                          ),
-                          Text(
-                            balance.totalYouOweIdr.toRupiah(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w800,
-                              color: AppTheme.warmCream,
-                            ),
-                          ),
-                        ],
+                            : AppTheme.darkSlate,
                       ),
                     ),
                   ],
@@ -578,49 +445,29 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
               ),
               Container(
                 width: 1,
-                height: 32,
-                color: AppTheme.warmCream.withValues(alpha: 0.2),
+                height: 34,
+                color: AppTheme.softBorder,
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 16),
               Expanded(
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF9AF0C7).withValues(alpha: 0.22),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.south_west_rounded,
-                        size: 16,
-                        color: Color(0xFF9AF0C7),
+                    const Text(
+                      'Harus Diterima',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.mutedInk,
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Harus Diterima',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: AppTheme.warmCream.withValues(alpha: 0.72),
-                            ),
-                          ),
-                          Text(
-                            balance.totalOwedToYouIdr.toRupiah(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w800,
-                              color: AppTheme.warmCream,
-                            ),
-                          ),
-                        ],
+                    const SizedBox(height: 3),
+                    Text(
+                      balance.totalOwedToYouIdr.toRupiah(),
+                      style: AppTypography.money(
+                        fontSize: 15.5,
+                        color: balance.totalOwedToYouIdr > 0
+                            ? AppTheme.primaryEmerald
+                            : AppTheme.darkSlate,
                       ),
                     ),
                   ],
@@ -633,8 +480,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
     );
   }
 
-  /// Strip tiket berlekuk samping (horizontal carousel) untuk tagihan aktif
-  Widget _buildActionableTicket(
+  Widget _buildActionableCard(
     BuildContext context,
     ActionableBillItem item,
   ) {
@@ -643,318 +489,297 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
         item.isCreator && item.pendingVerificationCount > 0;
     final Color accent = item.isCreator
         ? (hasPendingToVerify ? AppTheme.honeyAmber : AppTheme.primaryEmerald)
-        : AppTheme.terracotta;
-    final Color topTint = item.isCreator
-        ? (hasPendingToVerify ? AppTheme.butterWash : AppTheme.sageWash)
-        : AppTheme.apricotWash;
+        : (item.myStatus == PaymentStatus.pending
+            ? AppTheme.honeyAmber
+            : AppTheme.terracotta);
 
-    return GestureDetector(
-      onTap: () => context.push('/groups/${bill.groupId}/bills/${bill.billId}'),
-      child: Container(
-        width: 248,
-        decoration: BoxDecoration(
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF4A3D2C).withValues(alpha: 0.07),
-              blurRadius: 14,
-              offset: const Offset(0, 6),
+    final String statusText = item.isCreator
+        ? (hasPendingToVerify
+            ? '${item.pendingVerificationCount} perlu dicek'
+            : 'Menunggu teman')
+        : item.myStatus.shortLabel;
+
+    return SizedBox(
+      width: 244,
+      child: AppSurfaceCard(
+        padding: EdgeInsets.zero,
+        radius: 14,
+        onTap: () =>
+            context.push('/groups/${bill.groupId}/bills/${bill.billId}'),
+        child: Row(
+          children: [
+            Container(
+              width: 4,
+              height: double.infinity,
+              decoration: BoxDecoration(
+                color: accent,
+                borderRadius: const BorderRadius.horizontal(
+                  left: Radius.circular(14),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(13, 12, 14, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.groupName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                        color: AppTheme.mutedInk,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      bill.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14.5,
+                        color: AppTheme.darkSlate,
+                      ),
+                    ),
+                    const Spacer(),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            statusText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: accent,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          item.amountIdr.toRupiah(),
+                          style: AppTypography.money(
+                            fontSize: 14.5,
+                            color: AppTheme.darkSlate,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ),
           ],
         ),
-        child: ClipPath(
-          clipper: const TicketStripClipper(radius: 22, notchRadius: 8),
-          child: Container(
-            color: AppTheme.paperWhite,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Bagian atas tiket berwarna pastel hangat
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(16, 13, 16, 12),
-                  color: topTint,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            item.isCreator
-                                ? Icons.fact_check_outlined
-                                : Icons.payments_outlined,
-                            size: 15,
-                            color: accent,
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              item.groupName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w800,
-                                color: accent,
-                              ),
+      ),
+    );
+  }
+
+  Widget _buildGroupRowCard(
+    BuildContext context, {
+    required GroupModel group,
+    required AppUser currentUser,
+    required UserBalanceSummary groupBalance,
+    required int pendingCount,
+  }) {
+    final isAdmin = group.adminUid == currentUser.uid;
+    final memberCount =
+        group.memberUids.isNotEmpty ? group.memberUids.length : 1;
+    final String mono = group.groupName.trim().isNotEmpty
+        ? group.groupName.trim()[0].toUpperCase()
+        : 'G';
+
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(15),
+      onTap: () => context.push('/groups/${group.groupId}'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: AppTheme.warmSand,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  mono,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.darkSlate,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            group.groupName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.2,
+                              color: AppTheme.darkSlate,
                             ),
                           ),
+                        ),
+                        if (isAdmin) ...[
+                          const SizedBox(width: 6),
+                          const StatusTag(
+                            label: 'Admin',
+                            backgroundColor: AppTheme.warmSand,
+                            foregroundColor: AppTheme.mutedInk,
+                          ),
                         ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      group.description.isEmpty
+                          ? '$memberCount anggota'
+                          : '${group.description} · $memberCount anggota',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppTheme.mutedInk,
                       ),
-                      const SizedBox(height: 5),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: AppTheme.subtleInk,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Divider(),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () {
+                  AppHaptics.selection();
+                  Clipboard.setData(ClipboardData(text: group.inviteCode));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Kode undangan ${group.inviteCode} disalin.',
+                      ),
+                    ),
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 2,
+                    vertical: 2,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.copy_rounded,
+                        size: 13,
+                        color: AppTheme.mutedInk,
+                      ),
+                      const SizedBox(width: 5),
                       Text(
-                        bill.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        group.inviteCode,
                         style: const TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 15,
-                          color: AppTheme.darkSlate,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.5,
+                          color: AppTheme.mutedInk,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 14),
-                  child: DashedDivider(),
+              ),
+              const Spacer(),
+              if (pendingCount > 0) ...[
+                StatusTag(
+                  label: '$pendingCount perlu dicek',
+                  backgroundColor: AppTheme.butterWash,
+                  foregroundColor: AppTheme.honeyAmber,
                 ),
-                // Bagian bawah tiket: nominal + status ringkas
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            item.isCreator
-                                ? (hasPendingToVerify
-                                    ? '${item.pendingVerificationCount} perlu dicek'
-                                    : 'Menunggu teman')
-                                : item.myStatus.shortLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: hasPendingToVerify
-                                  ? AppTheme.honeyAmber
-                                  : AppTheme.mutedInk,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          item.amountIdr.toRupiah(),
-                          style: TextStyle(
-                            fontWeight: FontWeight.w900,
-                            fontSize: 15.5,
-                            color: accent,
-                          ),
-                        ),
-                      ],
-                    ),
+                const SizedBox(width: 6),
+              ],
+              if (groupBalance.totalYouOweIdr > 0)
+                Text(
+                  'Bayar ${groupBalance.totalYouOweIdr.toRupiah()}',
+                  style: AppTypography.money(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.terracotta,
+                  ),
+                )
+              else if (groupBalance.totalOwedToYouIdr > 0)
+                Text(
+                  'Terima ${groupBalance.totalOwedToYouIdr.toRupiah()}',
+                  style: AppTypography.money(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.primaryEmerald,
+                  ),
+                )
+              else
+                const Text(
+                  'Semua Lunas',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.primaryEmerald,
                   ),
                 ),
-              ],
-            ),
+            ],
           ),
-        ),
+        ],
       ),
     );
   }
 
-  /// Item Grup bergaya organik asimetris dengan warna identitas unik per grup
-  Widget _buildOrganicGroupBand(
-    BuildContext context, {
-    required GroupModel group,
-    required AppUser currentUser,
-    required UserBalanceSummary groupBalance,
-    required int index,
-  }) {
-    final isAdmin = group.adminUid == currentUser.uid;
-    final memberCount =
-        group.memberUids.isNotEmpty ? group.memberUids.length : 1;
-    final pal = PatunginPalette.forKey(group.groupId);
-
-    // Sudut asimetris bergantian agar ritme visual terasa hidup & organik
-    final BorderRadius organicRadius = index.isEven
-        ? const BorderRadius.only(
-            topLeft: Radius.circular(28),
-            topRight: Radius.circular(14),
-            bottomLeft: Radius.circular(16),
-            bottomRight: Radius.circular(28),
-          )
-        : const BorderRadius.only(
-            topLeft: Radius.circular(14),
-            topRight: Radius.circular(28),
-            bottomLeft: Radius.circular(28),
-            bottomRight: Radius.circular(16),
-          );
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Material(
-        color: AppTheme.paperWhite,
-        borderRadius: organicRadius,
-        child: InkWell(
-          borderRadius: organicRadius,
-          onTap: () => context.push('/groups/${group.groupId}'),
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              borderRadius: organicRadius,
-              border: Border.all(color: AppTheme.softBorder),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    OrganicPebbleBadge(
-                      size: 48,
-                      color: pal.bg,
-                      variant: index,
-                      child: Icon(
-                        Icons.groups_2_rounded,
-                        color: pal.fg,
-                        size: 24,
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  group.groupName,
-                                  style: const TextStyle(
-                                    fontSize: 16.5,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: -0.3,
-                                    color: AppTheme.darkSlate,
-                                  ),
-                                ),
-                              ),
-                              if (isAdmin)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: pal.bg,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Text(
-                                    'Admin',
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: pal.fg,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            group.description.isEmpty
-                                ? '$memberCount anggota patungan aktif'
-                                : '${group.description} · $memberCount anggota',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              color: AppTheme.mutedInk,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Icon(
-                      Icons.arrow_forward_ios_rounded,
-                      size: 15,
-                      color: pal.fg.withValues(alpha: 0.7),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                const DashedDivider(),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    DashedCouponChip(
-                      label: group.inviteCode,
-                      color: pal.fg,
-                      onTap: () {
-                        Clipboard.setData(
-                          ClipboardData(text: group.inviteCode),
-                        );
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Kode undangan ${group.inviteCode} disalin!',
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    const Spacer(),
-                    if (groupBalance.totalYouOweIdr > 0)
-                      _InlineMoneyPill(
-                        label: 'Bayar ${groupBalance.totalYouOweIdr.toRupiah()}',
-                        bg: AppTheme.apricotWash,
-                        fg: AppTheme.terracotta,
-                      )
-                    else if (groupBalance.totalOwedToYouIdr > 0)
-                      _InlineMoneyPill(
-                        label:
-                            'Terima ${groupBalance.totalOwedToYouIdr.toRupiah()}',
-                        bg: AppTheme.sageWash,
-                        fg: AppTheme.primaryEmerald,
-                      )
-                    else
-                      const Text(
-                        'Semua lunas ✓',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.mutedInk,
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showProfileSheet(
-    BuildContext context,
-    AppUser activeUser,
-  ) {
-    final pal = PatunginPalette.forKey(activeUser.uid);
-
+  void _showProfileSheet(BuildContext context, AppUser activeUser) {
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 14, 24, 28),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          12,
+          20,
+          MediaQuery.of(ctx).padding.bottom + 20,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Center(
               child: Container(
-                width: 42,
-                height: 4.5,
+                width: 36,
+                height: 4,
                 decoration: BoxDecoration(
                   color: AppTheme.softBorder,
                   borderRadius: BorderRadius.circular(10),
@@ -967,10 +792,8 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                 UserAvatar(
                   initials: activeUser.initials,
                   photoUrl: activeUser.photoUrl,
-                  radius: 28,
-                  backgroundColor: pal.bg,
-                  foregroundColor: pal.fg,
-                  fontSize: 20,
+                  radius: 26,
+                  fontSize: 18,
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -980,8 +803,8 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                       Text(
                         activeUser.fullName,
                         style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w900,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -997,67 +820,49 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                 ),
               ],
             ),
-            const SizedBox(height: 18),
-            const DashedDivider(),
-            const SizedBox(height: 14),
-            Container(
+            const SizedBox(height: 16),
+            AppSurfaceCard(
+              color: AppTheme.warmCream,
               padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppTheme.warmCream,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppTheme.softBorder),
-              ),
-              child: Row(
+              radius: 12,
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
-                    Icons.account_balance_wallet_outlined,
-                    size: 20,
-                    color: AppTheme.primaryEmerald,
+                  const Text(
+                    'Info Tujuan Transfer (Rekening / E-Wallet)',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.darkSlate,
+                    ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Info Tujuan Transfer (Rekening / E-Wallet)',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: AppTheme.darkSlate,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          activeUser.paymentInfo.isNotEmpty
-                              ? activeUser.paymentInfo
-                              : 'Belum diatur. Tambahkan rekening atau e-wallet biar teman langsung tahu harus transfer ke mana!',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: activeUser.paymentInfo.isNotEmpty
-                                ? AppTheme.darkSlate
-                                : AppTheme.mutedInk,
-                            height: 1.4,
-                          ),
-                        ),
-                      ],
+                  const SizedBox(height: 4),
+                  Text(
+                    activeUser.paymentInfo.isNotEmpty
+                        ? activeUser.paymentInfo
+                        : 'Belum diatur. Tambahkan rekening atau e-wallet agar teman langsung tahu tujuan transfer.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: activeUser.paymentInfo.isNotEmpty
+                          ? AppTheme.darkSlate
+                          : AppTheme.mutedInk,
+                      height: 1.4,
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 10),
-            Text(
-              FirebaseAppConfig.useEmulator
-                  ? 'Mode Emulator Lokal (${FirebaseAppConfig.emulatorHost})'
-                  : 'Sinkronisasi Online Aktif · Data tersimpan aman',
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.primaryEmerald,
+            if (FirebaseAppConfig.useEmulator) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Mode Emulator Lokal (${FirebaseAppConfig.emulatorHost})',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: AppTheme.primaryEmerald,
+                ),
               ),
-            ),
+            ],
             const SizedBox(height: 16),
             ElevatedButton.icon(
               onPressed: () {
@@ -1070,9 +875,6 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
             if (kDebugMode) ...[
               const SizedBox(height: 10),
               OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: AppTheme.paperWhite,
-                ),
                 onPressed: () {
                   Navigator.pop(ctx);
                   context.push('/code-showcase');
@@ -1085,18 +887,18 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppTheme.statusRejected,
-                side: const BorderSide(color: AppTheme.statusRejected),
+                side: const BorderSide(color: AppTheme.softBorder),
               ),
               onPressed: () async {
                 Navigator.pop(ctx);
                 await context.read<AuthCubit>().signOut();
                 if (context.mounted) context.go('/login');
               },
-              icon: const Icon(Icons.logout_rounded),
+              icon: const Icon(Icons.logout_rounded, size: 18),
               label: const Text('Keluar dari Akun'),
             ),
             const SizedBox(height: 6),
-            TextButton.icon(
+            TextButton(
               style: TextButton.styleFrom(
                 foregroundColor: AppTheme.mutedInk,
               ),
@@ -1104,10 +906,9 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                 Navigator.pop(ctx);
                 _showDeleteAccountDialog(context, activeUser);
               },
-              icon: const Icon(Icons.delete_forever_outlined, size: 18),
-              label: const Text(
+              child: const Text(
                 'Hapus Akun Permanen',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
               ),
             ),
           ],
@@ -1125,7 +926,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
           title: const Text('Hapus Akun Permanen?'),
           content: Text(
             'Akun ${activeUser.email} dan profilmu akan dihapus permanen dan tidak bisa dikembalikan.\n\n'
-            'Pastikan kamu sudah menyelesaikan seluruh tagihan serta menghapus grup yang kamu kelola.',
+            'Pastikan seluruh tagihan sudah selesai dan grup yang kamu kelola telah dihapus.',
           ),
           actions: [
             TextButton(
@@ -1161,7 +962,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                         context.go('/login');
                       }
                     },
-              child: Text(isDeleting ? 'Menghapus...' : 'Ya, Hapus Akun'),
+              child: Text(isDeleting ? 'Menghapus...' : 'Hapus Akun'),
             ),
           ],
         ),
@@ -1189,7 +990,6 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                 validator: validateFullName,
                 decoration: const InputDecoration(
                   labelText: 'Nama Lengkap',
-                  prefixIcon: Icon(Icons.person_outline_rounded),
                 ),
               ),
               const SizedBox(height: 12),
@@ -1198,8 +998,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                 maxLines: 2,
                 decoration: const InputDecoration(
                   labelText: 'Rekening / E-Wallet (Opsional)',
-                  hintText: 'Contoh: BCA 1234567890 a.n. Andi / GoPay 0812xxxx',
-                  prefixIcon: Icon(Icons.account_balance_outlined),
+                  hintText: 'Contoh: BCA 1234567890 a.n. Andi',
                 ),
               ),
             ],
@@ -1216,6 +1015,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
               final newName = nameCtrl.text.trim();
               final newPayment = paymentCtrl.text.trim();
               Navigator.pop(ctx);
+              AppHaptics.light();
               final err = await context.read<AuthCubit>().updateProfile(
                     fullName: newName,
                     paymentInfo: newPayment,
@@ -1224,7 +1024,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(
-                    err ?? 'Profil & info tujuan transfer berhasil disimpan!',
+                    err ?? 'Profil & info tujuan transfer tersimpan.',
                   ),
                   backgroundColor: err != null
                       ? AppTheme.statusRejected
@@ -1263,7 +1063,8 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                   return null;
                 },
                 decoration: const InputDecoration(
-                  labelText: 'Nama Grup (contoh: Liburan Bali)',
+                  labelText: 'Nama Grup',
+                  hintText: 'Contoh: Liburan Bali',
                 ),
               ),
               const SizedBox(height: 12),
@@ -1275,7 +1076,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
               ),
               const SizedBox(height: 10),
               const Text(
-                'Kode undangan 6 karakter akan langsung disiapkan agar temanmu bisa bergabung.',
+                'Kode undangan 6 karakter disiapkan otomatis agar temanmu bisa bergabung.',
                 style: TextStyle(fontSize: 12, color: AppTheme.mutedInk),
               ),
             ],
@@ -1290,6 +1091,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
             onPressed: () async {
               if (formKey.currentState?.validate() ?? false) {
                 Navigator.pop(ctx);
+                AppHaptics.light();
                 final created = await context.read<GroupCubit>().createGroup(
                       groupName: nameCtrl.text,
                       description: descCtrl.text,
@@ -1327,12 +1129,11 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                 decoration: const InputDecoration(
                   labelText: 'Kode Undangan (6 Karakter)',
                   hintText: 'Contoh: BALI26',
-                  prefixIcon: Icon(Icons.confirmation_num_outlined),
                 ),
               ),
               const SizedBox(height: 10),
               const Text(
-                'Minta kode undangan 6 karakter dari teman atau admin grup BagiTigaKan kamu.',
+                'Masukkan kode undangan 6 karakter dari teman atau Admin Grup.',
                 style: TextStyle(fontSize: 12, color: AppTheme.mutedInk),
               ),
             ],
@@ -1347,6 +1148,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
             onPressed: () async {
               if (formKey.currentState?.validate() ?? false) {
                 Navigator.pop(ctx);
+                AppHaptics.light();
                 final joined = await context
                     .read<GroupCubit>()
                     .joinGroupByCode(codeCtrl.text);
@@ -1358,37 +1160,6 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
             child: const Text('Gabung'),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _InlineMoneyPill extends StatelessWidget {
-  final String label;
-  final Color bg;
-  final Color fg;
-
-  const _InlineMoneyPill({
-    required this.label,
-    required this.bg,
-    required this.fg,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w800,
-          color: fg,
-        ),
       ),
     );
   }

@@ -88,7 +88,7 @@ class BillSplitCubit extends Cubit<BillState> {
       currencyCode: 'IDR',
       exchangeRate: 1.0,
       rateDate: DateTime.now(),
-      rateSourceInfo: 'Mata Uang Lokal (IDR = 1.0)',
+      rateSourceInfo: 'Rupiah (tanpa konversi)',
       items: const [],
       taxOrigin: 0,
       serviceOrigin: 0,
@@ -182,7 +182,7 @@ class BillSplitCubit extends Cubit<BillState> {
         // Jika mata uang hasil deteksi OCR != IDR, langsung ambil kurs dari Frankfurter API v2!
         double rate = 1.0;
         DateTime rateDate = DateTime.now();
-        String rateSource = 'Mata Uang Lokal (IDR)';
+        String rateSource = 'Rupiah (tanpa konversi)';
 
         if (data.detectedCurrency != 'IDR') {
           emit(
@@ -289,7 +289,7 @@ class BillSplitCubit extends Cubit<BillState> {
       currencyCode: current.currencyCode,
       exchangeRate: customRate,
       rateDate: DateTime.now(),
-      rateSourceInfo: 'Input Kurs Manual (Terkunci pada Tagihan)',
+      rateSourceInfo: 'Kurs manual',
       items: current.items,
       taxOrigin: current.taxOrigin,
       serviceOrigin: current.serviceOrigin,

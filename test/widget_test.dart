@@ -4,7 +4,7 @@ import 'package:smart_split_bill/core/exceptions/auth_exception.dart';
 import 'package:smart_split_bill/core/extensions/format_extensions.dart';
 import 'package:smart_split_bill/core/theme/app_theme.dart';
 import 'package:smart_split_bill/core/utils/form_validator_mixin.dart';
-import 'package:smart_split_bill/core/widgets/patungin_patterns.dart';
+import 'package:smart_split_bill/core/widgets/app_components.dart';
 import 'package:smart_split_bill/features/settlement/presentation/code_showcase_screen.dart';
 import 'package:smart_split_bill/features/split_bill/cubit/bill_split_cubit.dart';
 import 'package:smart_split_bill/features/split_bill/cubit/bill_state.dart';
@@ -456,7 +456,7 @@ void main() {
       expect(summary, contains('BagiTigaKan — Nongkrong Kopi'));
       expect(summary, contains('Andi Pratama'));
       expect(summary, contains('Budi Santoso: Rp 30.000 (Belum Bayar)'));
-      expect(summary, contains('÷ split_fairly(n)'));
+      expect(summary, contains('https://bagitigakan.web.app'));
 
       // Uji status pembayaran parsial pada ringkasan siap salin
       final richPartial = RichBillDetail(
