@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/form_validator_mixin.dart';
 import '../../../core/widgets/app_components.dart';
+import '../../settings/presentation/theme_toggle_button.dart';
 import '../cubit/auth_cubit.dart';
 import '../cubit/auth_state.dart';
 
@@ -107,6 +108,12 @@ class _RegisterScreenState extends State<RegisterScreen>
                       BagiTigaKanWordmark(fontSize: 17),
                     ],
                   ),
+                  actions: const [
+                    Padding(
+                      padding: EdgeInsets.only(right: 12),
+                      child: ThemeQuickToggleButton(),
+                    ),
+                  ],
                 ),
           body: DesktopAuthSplitShell(
             headline: 'Mulai catat patungan\nlebih rapi hari ini.',
@@ -121,14 +128,22 @@ class _RegisterScreenState extends State<RegisterScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
-                            'Buat akun baru',
-                            style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.6,
-                              color: c.ink,
-                            ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Buat akun baru',
+                                  style: TextStyle(
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.6,
+                                    color: c.ink,
+                                  ),
+                                ),
+                              ),
+                              if (ResponsiveLayout.isDesktop(context))
+                                const ThemeQuickToggleButton(),
+                            ],
                           ),
                           const SizedBox(height: 6),
                           Text(

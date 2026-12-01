@@ -10,6 +10,7 @@ import '../../../models/erd_models.dart';
 import '../../../repositories/bill_settlement_repository.dart';
 import '../../auth/cubit/auth_cubit.dart';
 import '../../auth/cubit/auth_state.dart';
+import '../../settings/presentation/theme_toggle_button.dart';
 import '../cubit/group_cubit.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -228,18 +229,22 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                 groupState.unreadNotifCount,
               ),
               const SizedBox(width: 8),
-              IconButton(
-                tooltip: 'Pengaturan',
-                style: IconButton.styleFrom(
+              const ThemeQuickToggleButton(useCanvasBackground: true),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
                   backgroundColor: c.canvas,
                   foregroundColor: c.ink,
                   side: BorderSide(color: c.border),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                  minimumSize: const Size(0, 40),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
                   ),
                 ),
                 onPressed: () => context.push('/settings'),
-                icon: const Icon(Icons.settings_outlined, size: 20),
+                icon: const Icon(Icons.settings_rounded, size: 18),
+                label: const Text('Pengaturan'),
               ),
               const SizedBox(width: 10),
               InkWell(
@@ -570,7 +575,9 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
         ),
         const Spacer(),
         _buildNotificationIconButton(context, unreadCount),
-        const SizedBox(width: 8),
+        const SizedBox(width: 6),
+        const ThemeQuickToggleButton(),
+        const SizedBox(width: 6),
         IconButton(
           tooltip: 'Pengaturan',
           style: IconButton.styleFrom(
@@ -582,7 +589,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
             ),
           ),
           onPressed: () => context.push('/settings'),
-          icon: const Icon(Icons.settings_outlined, size: 20),
+          icon: const Icon(Icons.settings_rounded, size: 20),
         ),
       ],
     );

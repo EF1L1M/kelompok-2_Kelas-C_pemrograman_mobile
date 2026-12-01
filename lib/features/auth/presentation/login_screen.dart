@@ -6,6 +6,7 @@ import '../../../core/firebase/firebase_config.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/form_validator_mixin.dart';
 import '../../../core/widgets/app_components.dart';
+import '../../settings/presentation/theme_toggle_button.dart';
 import '../cubit/auth_cubit.dart';
 import '../cubit/auth_state.dart';
 
@@ -162,6 +163,8 @@ class _LoginScreenState extends State<LoginScreen> with FormValidatorMixin {
                               BagiTigaKanLogo(size: 36),
                               SizedBox(width: 10),
                               BagiTigaKanWordmark(fontSize: 20),
+                              Spacer(),
+                              ThemeQuickToggleButton(),
                             ],
                           ),
                           const SizedBox(height: 28),
