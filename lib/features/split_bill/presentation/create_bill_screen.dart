@@ -413,7 +413,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Isi Cepat dari Contoh Struk',
+                          'Pindai Struk Otomatis',
                           style: TextStyle(
                             color: AppTheme.warmCream,
                             fontWeight: FontWeight.w900,
@@ -421,7 +421,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                           ),
                         ),
                         Text(
-                          'Simulasi pindai struk untuk isi menu, pajak & kurs otomatis.',
+                          'Foto struk, lalu AI mengisi menu, pajak & kurs otomatis. Ada juga contoh struk untuk demo.',
                           style: TextStyle(
                             color: AppTheme.warmCream.withValues(alpha: 0.8),
                             fontSize: 12,
@@ -466,6 +466,8 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                 ),
               ],
               const SizedBox(height: 14),
+              // Satu tombol: Ambil Foto / Galeri (AI Gemini + OCR cadangan)
+              // atau Contoh Struk (Demo) — semua pilihan ada di bottom sheet.
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.warmCream,
@@ -474,24 +476,14 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                     horizontal: 16,
                     vertical: 10,
                   ),
-                  ...ReceiptPresetType.values.map(
-                    (preset) => ActionChip(
-                      backgroundColor:
-                          AppTheme.warmCream.withValues(alpha: 0.14),
-                      side: BorderSide(
-                        color: AppTheme.warmCream.withValues(alpha: 0.28),
-                      ),
-                      shape: const StadiumBorder(),
-                      label: Text(
-                        preset.label,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.warmCream,
-                        ),
-                      ),
-                      onPressed: () => _splitCubit.loadDemoReceipt(preset),
-                    ),
+                ),
+                onPressed: () => _pickImageAndRunOcr(context),
+                icon: const Icon(Icons.camera_alt_rounded, size: 17),
+                label: const Text(
+                  'Pindai Struk',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),

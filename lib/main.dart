@@ -13,6 +13,7 @@ import 'features/auth/cubit/auth_state.dart';
 import 'features/groups/cubit/group_cubit.dart';
 import 'repositories/auth_repository.dart';
 import 'repositories/bill_settlement_repository.dart';
+import 'repositories/debt_ledger_repository.dart';
 import 'repositories/group_repository.dart';
 import 'repositories/open_source_api_repository.dart';
 
@@ -60,6 +61,7 @@ class _SmartSplitBillAppState extends State<SmartSplitBillApp> {
   late final GroupRepository _groupRepository;
   late final OpenSourceApiRepository _apiRepository;
   late final BillSettlementRepository _settlementRepository;
+  late final DebtLedgerRepository _debtLedgerRepository;
 
   late final AuthCubit _authCubit;
   late final GroupCubit _groupCubit;
@@ -75,6 +77,7 @@ class _SmartSplitBillAppState extends State<SmartSplitBillApp> {
     _groupRepository = GroupRepository();
     _apiRepository = OpenSourceApiRepository();
     _settlementRepository = BillSettlementRepository();
+    _debtLedgerRepository = DebtLedgerRepository();
 
     _authCubit = AuthCubit(_authRepository);
     _groupCubit = GroupCubit(
@@ -104,6 +107,9 @@ class _SmartSplitBillAppState extends State<SmartSplitBillApp> {
         }
         if (payload.groupId.isNotEmpty && payload.billId.isNotEmpty) {
           _router.push('/groups/${payload.groupId}/bills/${payload.billId}');
+        } else if (payload.groupId.isNotEmpty) {
+          // Notifikasi pembayaran utang -> halaman Utang & Piutang
+          _router.push('/groups/${payload.groupId}/debts');
         }
       },
     );
@@ -173,6 +179,7 @@ class _SmartSplitBillAppState extends State<SmartSplitBillApp> {
         RepositoryProvider.value(value: _groupRepository),
         RepositoryProvider.value(value: _apiRepository),
         RepositoryProvider.value(value: _settlementRepository),
+        RepositoryProvider.value(value: _debtLedgerRepository),
       ],
       child: MultiBlocProvider(
         providers: [

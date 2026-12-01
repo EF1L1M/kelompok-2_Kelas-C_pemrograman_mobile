@@ -9,6 +9,8 @@
 // 7. ITEM_ASSIGNMENTS    -> .../items/{itemId}/assignments/{debtorUid}
 // 8. BILL_PARTICIPANTS   -> .../bills/{billId}/participants/{debtorUid}
 // 9. NOTIFICATIONS       -> notifications/{notifId}
+// 10. DEBT_PAYMENTS      -> groups/{groupId}/payments/{paymentId}
+//     (Pembayaran utang total/sebagian ke penalang — Andika Fauzan Sunarko)
 // ============================================================================
 
 DateTime _parseDateTime(dynamic value) {
@@ -106,7 +108,11 @@ enum NotifType {
   reminder('reminder', 'Pengingat Pembayaran'),
   pending('pending', 'Konfirmasi Pembayaran'),
   verified('verified', 'Pembayaran Lunas'),
-  rejected('rejected', 'Pembayaran Ditolak');
+  rejected('rejected', 'Pembayaran Ditolak'),
+  // Pembayaran utang total / sebagian lintas tagihan (fitur Utang & Piutang)
+  debtPaymentClaim('payment_claim', 'Pembayaran Utang Masuk'),
+  debtPaymentConfirmed('payment_confirmed', 'Pembayaran Utang Diterima'),
+  debtPaymentRejected('payment_rejected', 'Pembayaran Utang Ditolak');
 
   final String code;
   final String label;
@@ -117,6 +123,9 @@ enum NotifType {
         'pending' => NotifType.pending,
         'verified' => NotifType.verified,
         'rejected' => NotifType.rejected,
+        'payment_claim' => NotifType.debtPaymentClaim,
+        'payment_confirmed' => NotifType.debtPaymentConfirmed,
+        'payment_rejected' => NotifType.debtPaymentRejected,
         _ => NotifType.newBill,
       };
 }
@@ -128,26 +137,39 @@ class BillParticipantSummary {
   final double totalDueIdr;
   final PaymentStatus paymentStatus;
 
+  /// Nominal yang sudah dibayar & dikonfirmasi lewat fitur Utang & Piutang
+  /// (bisa sebagian). Status `paid` selalu dianggap lunas penuh.
+  final double paidAmountIdr;
+
   const BillParticipantSummary({
     required this.debtorUid,
     required this.totalDueIdr,
     required this.paymentStatus,
+    this.paidAmountIdr = 0,
   });
+
+  /// Sisa utang pada tagihan ini (0 bila sudah lunas).
+  double get outstandingIdr => paymentStatus == PaymentStatus.paid
+      ? 0
+      : (totalDueIdr - paidAmountIdr).clamp(0, double.infinity).toDouble();
 
   BillParticipantSummary copyWith({
     double? totalDueIdr,
     PaymentStatus? paymentStatus,
+    double? paidAmountIdr,
   }) =>
       BillParticipantSummary(
         debtorUid: debtorUid,
         totalDueIdr: totalDueIdr ?? this.totalDueIdr,
         paymentStatus: paymentStatus ?? this.paymentStatus,
+        paidAmountIdr: paidAmountIdr ?? this.paidAmountIdr,
       );
 
   Map<String, dynamic> toMap() => {
         'debtor_uid': debtorUid,
         'total_due_idr': totalDueIdr,
         'payment_status': paymentStatus.name,
+        'paid_amount_idr': paidAmountIdr,
       };
 
   factory BillParticipantSummary.fromMap(
@@ -160,6 +182,7 @@ class BillParticipantSummary {
         paymentStatus: PaymentStatus.fromString(
           (map['payment_status'] as String?) ?? 'unpaid',
         ),
+        paidAmountIdr: _toDouble(map['paid_amount_idr']),
       );
 }
 
@@ -567,6 +590,9 @@ class BillParticipantModel {
   final DateTime? claimedAt;
   final DateTime? verifiedAt;
 
+  /// Nominal yang sudah dibayar & dikonfirmasi (pembayaran sebagian).
+  final double paidAmountIdr;
+
   const BillParticipantModel({
     required this.participantId,
     required this.billId,
@@ -580,7 +606,13 @@ class BillParticipantModel {
     this.paymentMethod = '',
     this.claimedAt,
     this.verifiedAt,
+    this.paidAmountIdr = 0,
   });
+
+  /// Sisa utang pada tagihan ini (0 bila sudah lunas).
+  double get outstandingIdr => paymentStatus == PaymentStatus.paid
+      ? 0
+      : (totalDueIdr - paidAmountIdr).clamp(0, double.infinity).toDouble();
 
   BillParticipantModel copyWith({
     double? itemsSubtotalIdr,
@@ -592,6 +624,7 @@ class BillParticipantModel {
     String? paymentMethod,
     DateTime? claimedAt,
     DateTime? verifiedAt,
+    double? paidAmountIdr,
   }) =>
       BillParticipantModel(
         participantId: participantId,
@@ -606,6 +639,7 @@ class BillParticipantModel {
         paymentMethod: paymentMethod ?? this.paymentMethod,
         claimedAt: claimedAt ?? this.claimedAt,
         verifiedAt: verifiedAt ?? this.verifiedAt,
+        paidAmountIdr: paidAmountIdr ?? this.paidAmountIdr,
       );
 
   Map<String, dynamic> toMap() => {
@@ -621,6 +655,7 @@ class BillParticipantModel {
         'payment_method': paymentMethod,
         'claimed_at': claimedAt?.toIso8601String(),
         'verified_at': verifiedAt?.toIso8601String(),
+        'paid_amount_idr': paidAmountIdr,
       };
 
   factory BillParticipantModel.fromMap(
@@ -642,6 +677,7 @@ class BillParticipantModel {
         paymentMethod: (map['payment_method'] as String?) ?? '',
         claimedAt: _parseNullableDateTime(map['claimed_at']),
         verifiedAt: _parseNullableDateTime(map['verified_at']),
+        paidAmountIdr: _toDouble(map['paid_amount_idr']),
       );
 }
 
@@ -708,4 +744,100 @@ class AppNotification {
         isRead: (map['is_read'] as bool?) ?? false,
         createdAt: _parseDateTime(map['created_at']),
       );
+}
+
+// 10. Entitas DEBT_PAYMENTS (groups/{groupId}/payments/{paymentId})
+// Penanggung Jawab: Andika Fauzan Sunarko (D121241091)
+// Anggota (payer) membayar utang ke penalang (payee) secara total atau sebagian.
+// Nominal baru mengurangi sisa utang setelah DIKONFIRMASI penalang, lalu
+// dialokasikan ke tagihan paling lama terlebih dahulu (FIFO).
+enum DebtPaymentStatus {
+  pending,
+  confirmed,
+  rejected;
+
+  String get label => switch (this) {
+        DebtPaymentStatus.pending => 'Menunggu Konfirmasi',
+        DebtPaymentStatus.confirmed => 'Diterima',
+        DebtPaymentStatus.rejected => 'Ditolak',
+      };
+
+  static DebtPaymentStatus fromString(String value) =>
+      switch (value.toLowerCase()) {
+        'confirmed' => DebtPaymentStatus.confirmed,
+        'rejected' => DebtPaymentStatus.rejected,
+        _ => DebtPaymentStatus.pending,
+      };
+}
+
+class DebtPaymentModel {
+  final String paymentId;
+  final String groupId;
+  final String payerUid; // anggota yang berutang
+  final String payeeUid; // penalang (yang bayar dulu)
+  final double amountIdr;
+  final String method;
+  final String note;
+  final DebtPaymentStatus status;
+  final DateTime createdAt;
+  final DateTime? resolvedAt;
+
+  /// Rincian alokasi ke tagihan setelah dikonfirmasi: billId -> nominal.
+  final Map<String, double> allocations;
+
+  const DebtPaymentModel({
+    required this.paymentId,
+    required this.groupId,
+    required this.payerUid,
+    required this.payeeUid,
+    required this.amountIdr,
+    required this.method,
+    required this.note,
+    required this.status,
+    required this.createdAt,
+    this.resolvedAt,
+    this.allocations = const {},
+  });
+
+  Map<String, dynamic> toMap() => {
+        'payment_id': paymentId,
+        'group_id': groupId,
+        'payer_uid': payerUid,
+        'payee_uid': payeeUid,
+        'amount_idr': amountIdr,
+        'method': method,
+        'note': note,
+        'status': status.name,
+        'created_at': createdAt.toIso8601String(),
+        'resolved_at': resolvedAt?.toIso8601String(),
+        'allocations': allocations,
+      };
+
+  factory DebtPaymentModel.fromMap(
+    Map<String, dynamic> map, {
+    String? docId,
+  }) {
+    final rawAlloc = map['allocations'];
+    final Map<String, double> alloc = {};
+    if (rawAlloc is Map) {
+      rawAlloc.forEach((key, value) {
+        alloc[key.toString()] = _toDouble(value);
+      });
+    }
+    return DebtPaymentModel(
+      paymentId: (map['payment_id'] as String?) ?? docId ?? '',
+      groupId: (map['group_id'] as String?) ?? '',
+      payerUid: (map['payer_uid'] as String?) ?? '',
+      payeeUid: (map['payee_uid'] as String?) ?? '',
+      amountIdr: _toDouble(map['amount_idr']),
+      method: (map['method'] as String?) ?? '',
+      note: (map['note'] as String?) ?? '',
+      status: DebtPaymentStatus.fromString(
+        (map['status'] as String?) ?? 'pending',
+      ),
+      createdAt: _parseDateTime(map['created_at']),
+      resolvedAt: _parseNullableDateTime(map['resolved_at']),
+      allocations: alloc,
+    );
+  }
 }

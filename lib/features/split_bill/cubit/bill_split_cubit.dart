@@ -129,8 +129,13 @@ class BillSplitCubit extends Cubit<BillState> {
     }
 
     final buffer = StringBuffer(
-      'Terbaca $count item dari foto struk. Periksa kembali sebelum disimpan.',
+      data.isFromAi
+          ? 'AI Gemini membaca $count item dari foto struk. Periksa kembali sebelum disimpan.'
+          : 'OCR membaca $count item dari foto struk. Periksa kembali sebelum disimpan.',
     );
+    if (data.fallbackNote.isNotEmpty) {
+      buffer.write(' (Mode OCR offline: ${data.fallbackNote}.)');
+    }
     final printed = data.printedSubtotal;
     if (printed != null && printed > 0) {
       final read = data.itemsSubtotal;
@@ -625,6 +630,11 @@ class BillSplitCubit extends Cubit<BillState> {
           PaymentStatus status;
           DateTime? claimedAt;
           DateTime? verifiedAt;
+          // Pembayaran sebagian (fitur Utang & Piutang) tetap terbawa saat edit,
+          // dibatasi maksimal sebesar total bagian yang baru.
+          final double carriedPaid = existing == null
+              ? 0
+              : math.min(existing.paidAmountIdr, split.totalDueIdr);
 
           if (isCreator) {
             status = PaymentStatus.paid;
@@ -638,6 +648,11 @@ class BillSplitCubit extends Cubit<BillState> {
             status = existing.paymentStatus;
             claimedAt = existing.claimedAt;
             verifiedAt = existing.verifiedAt;
+          } else if (carriedPaid > 0 && carriedPaid >= split.totalDueIdr - 0.5) {
+            // Cicilan yang sudah diterima ternyata menutup seluruh bagian baru.
+            status = PaymentStatus.paid;
+            claimedAt = existing?.claimedAt;
+            verifiedAt = existing?.verifiedAt ?? now;
           } else {
             status = PaymentStatus.unpaid;
             claimedAt = null;
@@ -656,6 +671,8 @@ class BillSplitCubit extends Cubit<BillState> {
             paymentStatus: status,
             claimedAt: claimedAt,
             verifiedAt: verifiedAt,
+            paidAmountIdr:
+                status == PaymentStatus.paid ? split.totalDueIdr : carriedPaid,
           );
         })
         .toList();

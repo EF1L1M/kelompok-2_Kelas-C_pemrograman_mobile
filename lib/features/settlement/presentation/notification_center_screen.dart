@@ -247,12 +247,14 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
                     ),
                     onTap: () async {
                       await repo.markNotificationAsRead(notif.notifId);
-                      if (context.mounted &&
-                          notif.groupId.isNotEmpty &&
-                          notif.billId.isNotEmpty) {
+                      if (!context.mounted || notif.groupId.isEmpty) return;
+                      if (notif.billId.isNotEmpty) {
                         context.push(
                           '/groups/${notif.groupId}/bills/${notif.billId}',
                         );
+                      } else {
+                        // Notifikasi pembayaran utang -> halaman Utang & Piutang
+                        context.push('/groups/${notif.groupId}/debts');
                       }
                     },
                     child: Container(
@@ -322,6 +324,9 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
         NotifType.reminder => Icons.notifications_active_rounded,
         NotifType.verified => Icons.verified_rounded,
         NotifType.rejected => Icons.cancel_rounded,
+        NotifType.debtPaymentClaim => Icons.payments_rounded,
+        NotifType.debtPaymentConfirmed => Icons.task_alt_rounded,
+        NotifType.debtPaymentRejected => Icons.money_off_rounded,
       };
 
   Color _colorForType(NotifType type) => switch (type) {
@@ -330,5 +335,8 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
         NotifType.reminder => const Color(0xFF5B3FA8),
         NotifType.verified => AppTheme.statusPaid,
         NotifType.rejected => AppTheme.statusRejected,
+        NotifType.debtPaymentClaim => AppTheme.honeyAmber,
+        NotifType.debtPaymentConfirmed => AppTheme.statusPaid,
+        NotifType.debtPaymentRejected => AppTheme.statusRejected,
       };
 }

@@ -57,6 +57,9 @@ exports.onNotificationCreated = functions.firestore
       reminder: "Pengingat Tagihan Ramah",
       verified: "Pembayaran Sudah Lunas!",
       rejected: "Konfirmasi Pembayaran Ditolak",
+      payment_claim: "Pembayaran Utang Masuk",
+      payment_confirmed: "Pembayaran Utang Diterima",
+      payment_rejected: "Pembayaran Utang Ditolak",
     };
 
     const messagePayload = {
