@@ -12,6 +12,7 @@ import '../../../repositories/bill_settlement_repository.dart';
 import '../../../repositories/group_repository.dart';
 import '../../../repositories/open_source_api_repository.dart';
 import '../../auth/cubit/auth_cubit.dart';
+import '../../settings/cubit/app_settings_cubit.dart';
 import '../cubit/bill_split_cubit.dart';
 import '../cubit/bill_state.dart';
 
@@ -97,6 +98,15 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
         existingBill: existing,
       );
       _syncControllersFromState(_splitCubit.state);
+
+      // Terapkan mata uang bawaan dari Pengaturan saat membuat tagihan baru
+      if (existing == null && mounted) {
+        final defaultCurrency =
+            context.read<AppSettingsCubit>().state.defaultCurrency;
+        if (defaultCurrency != 'IDR') {
+          await _splitCubit.changeCurrencyAndFetchRate(defaultCurrency);
+        }
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -159,16 +169,16 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
           }
         },
         builder: (context, state) {
+          final c = context.colors;
           final isDesktop = ResponsiveLayout.isDesktop(context);
           return Scaffold(
-            backgroundColor: AppTheme.warmCream,
+            backgroundColor: c.canvas,
             appBar: AppBar(
-              backgroundColor:
-                  isDesktop ? AppTheme.paperWhite : AppTheme.warmCream,
+              backgroundColor: isDesktop ? c.surface : c.canvas,
               bottom: isDesktop
-                  ? const PreferredSize(
-                      preferredSize: Size.fromHeight(1),
-                      child: Divider(height: 1),
+                  ? PreferredSize(
+                      preferredSize: const Size.fromHeight(1),
+                      child: Divider(height: 1, color: c.border),
                     )
                   : null,
               leading: IconButton(
@@ -194,53 +204,53 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                     ),
                   )
                 : switch (state) {
-              BillInitial() => const Padding(
-                  padding: EdgeInsets.all(18),
-                  child: SkeletonCardList(count: 4, cardHeight: 96),
-                ),
-              BillLoading(:final loadingStep) => Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: AppSurfaceCard(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.4,
-                              color: AppTheme.primaryEmerald,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            loadingStep,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14.5,
-                              color: AppTheme.darkSlate,
-                            ),
-                          ),
-                        ],
+                    BillInitial() => const Padding(
+                        padding: EdgeInsets.all(18),
+                        child: SkeletonCardList(count: 4, cardHeight: 96),
                       ),
-                    ),
-                  ),
-                ),
-              BillError(:final errorMessage) => Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(errorMessage),
-                  ),
-                ),
-              BillLoaded() => _buildLoadedContent(
-                  context,
-                  state,
-                  currentUser.uid,
-                ),
-            },
+                    BillLoading(:final loadingStep) => Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: AppSurfaceCard(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.4,
+                                    color: c.primary,
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                Text(
+                                  loadingStep,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 14.5,
+                                    color: c.ink,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    BillError(:final errorMessage) => Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(errorMessage),
+                        ),
+                      ),
+                    BillLoaded() => _buildLoadedContent(
+                        context,
+                        state,
+                        currentUser.uid,
+                      ),
+                  },
           );
         },
       ),
@@ -406,6 +416,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
   }
 
   Widget _buildOcrRibbon(BuildContext context, BillLoaded state) {
+    final c = context.colors;
     return AppSurfaceCard(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -417,33 +428,33 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: AppTheme.sageWash,
+                  color: c.sageWash,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 alignment: Alignment.center,
-                child: const ScannerIcon(
+                child: ScannerIcon(
                   size: 20,
-                  color: AppTheme.primaryEmerald,
+                  color: c.primary,
                 ),
               ),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'Pindai Struk',
                       style: TextStyle(
-                        color: AppTheme.darkSlate,
+                        color: c.ink,
                         fontWeight: FontWeight.w700,
                         fontSize: 15,
                       ),
                     ),
-                    SizedBox(height: 2),
+                    const SizedBox(height: 2),
                     Text(
                       'Foto struk untuk mengisi item, pajak, dan kurs otomatis.',
                       style: TextStyle(
-                        color: AppTheme.mutedInk,
+                        color: c.mutedInk,
                         fontSize: 12.5,
                       ),
                     ),
@@ -457,22 +468,22 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
-                color: AppTheme.sageWash,
+                color: c.sageWash,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.check_circle_outline_rounded,
                     size: 16,
-                    color: AppTheme.primaryEmerald,
+                    color: c.primary,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       state.ocrIsolateBadge!,
-                      style: const TextStyle(
-                        color: AppTheme.darkSlate,
+                      style: TextStyle(
+                        color: c.ink,
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
                       ),
@@ -504,94 +515,105 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
     final Object? choice = await showModalBottomSheet<Object>(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppTheme.softBorder,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Pindai Struk',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Pastikan cahaya cukup, posisi lurus, dan seluruh struk masuk bingkai. Hasil baca tetap bisa diedit sebelum disimpan.',
-                style: TextStyle(fontSize: 12.5, color: AppTheme.mutedInk),
-              ),
-              const SizedBox(height: 12),
-              _scanSourceTile(
-                ctx,
-                source: ImageSource.camera,
-                icon: Icons.photo_camera_rounded,
-                title: 'Ambil Foto Struk',
-                subtitle: kIsWeb
-                    ? 'Buka kamera atau pilih file di perangkat'
-                    : 'Gunakan kamera HP',
-              ),
-              _scanSourceTile(
-                ctx,
-                source: ImageSource.gallery,
-                icon: Icons.photo_library_rounded,
-                title: 'Pilih dari Galeri',
-                subtitle: 'Gunakan foto struk yang sudah ada',
-              ),
-              const Divider(height: 24),
-              const Text(
-                'Contoh Struk (Demo)',
-                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 2),
-              const Text(
-                'Data contoh siap pakai, bukan hasil pindai foto.',
-                style: TextStyle(fontSize: 12, color: AppTheme.mutedInk),
-              ),
-              ...ReceiptPresetType.values.map(
-                (preset) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Container(
-                    width: 40,
-                    height: 40,
+      builder: (ctx) {
+        final c = ctx.colors;
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
                     decoration: BoxDecoration(
-                      color: AppTheme.warmSand,
+                      color: c.border,
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(
-                      Icons.receipt_long_outlined,
-                      size: 19,
-                      color: AppTheme.darkSlate,
-                    ),
                   ),
-                  title: Text(
-                    preset.label,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14,
-                    ),
-                  ),
-                  subtitle: const Text(
-                    'Isi otomatis item, pajak, dan layanan',
-                    style: TextStyle(fontSize: 12),
-                  ),
-                  onTap: () => Navigator.pop(ctx, preset),
                 ),
-              ),
-            ],
+                const SizedBox(height: 16),
+                Text(
+                  'Pindai Struk',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: c.ink,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Pastikan cahaya cukup, posisi lurus, dan seluruh struk masuk bingkai. Hasil baca tetap bisa diedit sebelum disimpan.',
+                  style: TextStyle(fontSize: 12.5, color: c.mutedInk),
+                ),
+                const SizedBox(height: 12),
+                _scanSourceTile(
+                  ctx,
+                  source: ImageSource.camera,
+                  icon: Icons.photo_camera_rounded,
+                  title: 'Ambil Foto Struk',
+                  subtitle: kIsWeb
+                      ? 'Buka kamera atau pilih file di perangkat'
+                      : 'Gunakan kamera HP',
+                ),
+                _scanSourceTile(
+                  ctx,
+                  source: ImageSource.gallery,
+                  icon: Icons.photo_library_rounded,
+                  title: 'Pilih dari Galeri',
+                  subtitle: 'Gunakan foto struk yang sudah ada',
+                ),
+                const Divider(height: 24),
+                Text(
+                  'Contoh Struk (Demo)',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: c.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Data contoh siap pakai, bukan hasil pindai foto.',
+                  style: TextStyle(fontSize: 12, color: c.mutedInk),
+                ),
+                ...ReceiptPresetType.values.map(
+                  (preset) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: c.surfaceSubtle,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        Icons.receipt_long_outlined,
+                        size: 19,
+                        color: c.ink,
+                      ),
+                    ),
+                    title: Text(
+                      preset.label,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Isi otomatis item, pajak, dan layanan',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    onTap: () => Navigator.pop(ctx, preset),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
 
     if (!mounted || choice == null) return;
@@ -610,16 +632,17 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
     required String title,
     required String subtitle,
   }) {
+    final c = sheetContext.colors;
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Container(
         width: 40,
         height: 40,
         decoration: BoxDecoration(
-          color: AppTheme.sageWash,
+          color: c.sageWash,
           borderRadius: BorderRadius.circular(10),
         ),
-        child: Icon(icon, size: 20, color: AppTheme.primaryEmerald),
+        child: Icon(icon, size: 20, color: c.primary),
       ),
       title: Text(
         title,
@@ -630,9 +653,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
     );
   }
 
-  /// Ambil foto struk lalu jalankan OCR (ML Kit di Android, Tesseract.js di Web).
-  /// `maxWidth`/`maxHeight` mengecilkan foto di sisi native sebelum masuk Dart,
-  /// sehingga pra-proses di Isolate tetap ringan.
+  /// Ambil foto struk lalu jalankan AI / OCR sesuai preferensi Pengaturan.
   Future<void> _captureAndScanReceipt(ImageSource source) async {
     try {
       final XFile? photo = await _imagePicker.pickImage(
@@ -645,7 +666,8 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
 
       final Uint8List bytes = await photo.readAsBytes();
       if (!mounted) return;
-      await _splitCubit.scanReceiptImage(bytes);
+      final allowAi = context.read<AppSettingsCubit>().state.enableAiReceiptScan;
+      await _splitCubit.scanReceiptImage(bytes, allowAi: allowAi);
     } catch (e) {
       if (!mounted) return;
       final label = source == ImageSource.camera ? 'kamera' : 'galeri';
@@ -668,16 +690,17 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
     BuildContext context,
     BillLoaded state,
   ) {
+    final c = context.colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Judul & Mata Uang',
           style: TextStyle(
-            fontWeight: FontWeight.w900,
+            fontWeight: FontWeight.w700,
             fontSize: 17,
             letterSpacing: -0.3,
-            color: AppTheme.darkSlate,
+            color: c.ink,
           ),
         ),
         const SizedBox(height: 12),
@@ -706,21 +729,18 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: selected ? AppTheme.darkSlate : AppTheme.paperWhite,
-                      borderRadius: BorderRadius.circular(24),
+                      color: selected ? c.ink : c.surface,
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: selected
-                            ? AppTheme.darkSlate
-                            : AppTheme.softBorder,
+                        color: selected ? c.ink : c.border,
                       ),
                     ),
                     child: Text(
                       code,
                       style: TextStyle(
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         fontSize: 12.5,
-                        color:
-                            selected ? AppTheme.warmCream : AppTheme.darkSlate,
+                        color: selected ? c.canvas : c.ink,
                       ),
                     ),
                   ),
@@ -734,14 +754,17 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: AppTheme.skyWash,
-              borderRadius: BorderRadius.circular(18),
+              color: c.skyWash,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: c.border),
             ),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.currency_exchange_rounded,
-                  color: Color(0xFF1F638C),
+                  color: context.isDark
+                      ? const Color(0xFF7CC4F8)
+                      : const Color(0xFF1F638C),
                   size: 20,
                 ),
                 const SizedBox(width: 10),
@@ -751,17 +774,17 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                     children: [
                       Text(
                         '1 ${state.currencyCode} = ${state.exchangeRate.toRupiah()} (${state.rateDate.toIndoDate()})',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
                           fontSize: 13,
-                          color: Color(0xFF154969),
+                          color: c.ink,
                         ),
                       ),
                       Text(
                         state.rateSourceInfo,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11.5,
-                          color: Color(0xFF1F638C),
+                          color: c.mutedInk,
                         ),
                       ),
                     ],
@@ -826,14 +849,15 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                 item.assignedMemberUids.length == state.groupMembers.length;
             final isUnassigned = item.assignedMemberUids.isEmpty;
 
+            final c = context.colors;
             return Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: AppSurfaceCard(
                 padding: const EdgeInsets.all(14),
-                color: isUnassigned ? AppTheme.apricotWash : AppTheme.paperWhite,
+                color: isUnassigned ? c.apricotWash : c.surface,
                 borderColor: isUnassigned
-                    ? AppTheme.statusRejected.withValues(alpha: 0.5)
-                    : AppTheme.softBorder,
+                    ? c.statusRejected.withValues(alpha: 0.5)
+                    : c.border,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -845,10 +869,10 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                             children: [
                               Text(
                                 '${item.qty}× ${item.name}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.w700,
                                   fontSize: 14.5,
-                                  color: AppTheme.darkSlate,
+                                  color: c.ink,
                                 ),
                               ),
                               const SizedBox(height: 2),
@@ -859,7 +883,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                                 style: AppTypography.money(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w500,
-                                  color: AppTheme.mutedInk,
+                                  color: c.mutedInk,
                                 ),
                               ),
                             ],
@@ -887,10 +911,10 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                         ),
                         IconButton(
                           tooltip: 'Hapus Item',
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.delete_outline_rounded,
                             size: 18,
-                            color: AppTheme.statusRejected,
+                            color: c.statusRejected,
                           ),
                           onPressed: () {
                             AppHaptics.light();
@@ -922,14 +946,10 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                               vertical: 6,
                             ),
                             decoration: BoxDecoration(
-                              color: isChecked
-                                  ? AppTheme.sageWash
-                                  : AppTheme.warmCream,
+                              color: isChecked ? c.sageWash : c.canvas,
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
-                                color: isChecked
-                                    ? AppTheme.primaryEmerald
-                                    : AppTheme.softBorder,
+                                color: isChecked ? c.primary : c.border,
                                 width: isChecked ? 1.2 : 1,
                               ),
                             ),
@@ -941,9 +961,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                                       ? Icons.check_rounded
                                       : Icons.add_rounded,
                                   size: 13,
-                                  color: isChecked
-                                      ? AppTheme.primaryEmerald
-                                      : AppTheme.mutedInk,
+                                  color: isChecked ? c.primary : c.mutedInk,
                                 ),
                                 const SizedBox(width: 5),
                                 Text(
@@ -953,9 +971,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                                     fontWeight: isChecked
                                         ? FontWeight.w600
                                         : FontWeight.w500,
-                                    color: isChecked
-                                        ? AppTheme.primaryEmerald
-                                        : AppTheme.mutedInk,
+                                    color: isChecked ? c.primary : c.mutedInk,
                                   ),
                                 ),
                               ],
@@ -965,14 +981,14 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                       }).toList(),
                     ),
                     if (isUnassigned)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 8),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
                         child: Text(
                           'Pilih minimal 1 orang untuk item ini.',
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
-                            color: AppTheme.statusRejected,
+                            color: c.statusRejected,
                           ),
                         ),
                       ),
@@ -986,6 +1002,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
   }
 
   Widget _buildChargesSection(BuildContext context, BillLoaded state) {
+    final c = context.colors;
     final suffix = state.currencyCode;
     final subtotalOrigin = state.items.fold<double>(
       0.0,
@@ -997,17 +1014,17 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
       children: [
         Text(
           'Pajak, Layanan & Diskon ($suffix)',
-          style: const TextStyle(
-            fontWeight: FontWeight.w900,
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
             fontSize: 17,
             letterSpacing: -0.3,
-            color: AppTheme.darkSlate,
+            color: c.ink,
           ),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Otomatis dibagi proporsional mengikuti porsi pesanan tiap orang.',
-          style: TextStyle(fontSize: 12.5, color: AppTheme.mutedInk),
+          style: TextStyle(fontSize: 12.5, color: c.mutedInk),
         ),
         const SizedBox(height: 12),
         Wrap(
@@ -1015,11 +1032,15 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
           runSpacing: 8,
           children: [
             ActionChip(
-              shape: const StadiumBorder(),
-              backgroundColor: AppTheme.paperWhite,
-              label: const Text(
+              backgroundColor: c.surface,
+              side: BorderSide(color: c.border),
+              label: Text(
                 'PB1 10%',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: c.ink,
+                ),
               ),
               onPressed: () {
                 final val = state.currencyCode == 'IDR'
@@ -1032,11 +1053,15 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
               },
             ),
             ActionChip(
-              shape: const StadiumBorder(),
-              backgroundColor: AppTheme.paperWhite,
-              label: const Text(
+              backgroundColor: c.surface,
+              side: BorderSide(color: c.border),
+              label: Text(
                 'Layanan 5%',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: c.ink,
+                ),
               ),
               onPressed: () {
                 final val = state.currencyCode == 'IDR'
@@ -1049,11 +1074,15 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
               },
             ),
             ActionChip(
-              shape: const StadiumBorder(),
-              backgroundColor: AppTheme.warmSand,
-              label: const Text(
+              backgroundColor: c.surfaceSubtle,
+              side: BorderSide(color: c.border),
+              label: Text(
                 'Nolkan',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: c.mutedInk,
+                ),
               ),
               onPressed: () {
                 _taxCtrl.text = '0';
@@ -1120,6 +1149,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
     BillLoaded state,
     String creatorUid,
   ) {
+    final c = context.colors;
     return AppSurfaceCard(
       padding: const EdgeInsets.all(18),
       child: Column(
@@ -1127,27 +1157,27 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Pratinjau Pembagian',
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 15.5,
-                    color: AppTheme.darkSlate,
+                    color: c.ink,
                   ),
                 ),
               ),
               if (state.allItemsAssigned && state.grandTotalIdr > 0)
-                const StatusTag(
+                StatusTag(
                   label: 'Selisih Rp 0',
-                  backgroundColor: AppTheme.sageWash,
-                  foregroundColor: AppTheme.primaryEmerald,
+                  backgroundColor: c.sageWash,
+                  foregroundColor: c.statusPaid,
                 )
               else
-                const StatusTag(
+                StatusTag(
                   label: 'Belum Lengkap',
-                  backgroundColor: AppTheme.butterWash,
-                  foregroundColor: AppTheme.honeyAmber,
+                  backgroundColor: c.butterWash,
+                  foregroundColor: c.honeyAmber,
                 ),
             ],
           ),
@@ -1175,17 +1205,17 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                       children: [
                         Text(
                           '${split.user.fullName}${isCreator ? " · Yang Bayar Dulu" : ""}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 13.5,
-                            color: AppTheme.darkSlate,
+                            color: c.ink,
                           ),
                         ),
                         Text(
                           _formatSplitBreakdown(split),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
-                            color: AppTheme.mutedInk,
+                            color: c.mutedInk,
                           ),
                         ),
                       ],
@@ -1196,7 +1226,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                     split.totalDueIdr.toRupiah(),
                     style: AppTypography.money(
                       fontSize: 14.5,
-                      color: AppTheme.primaryEmerald,
+                      color: c.primary,
                     ),
                   ),
                 ],
@@ -1208,19 +1238,19 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'Total Tagihan',
                 style: TextStyle(
                   fontWeight: FontWeight.w600,
                   fontSize: 14,
-                  color: AppTheme.darkSlate,
+                  color: c.ink,
                 ),
               ),
               Text(
                 state.grandTotalIdr.toRupiah(),
                 style: AppTypography.money(
                   fontSize: 19,
-                  color: AppTheme.darkSlate,
+                  color: c.ink,
                 ),
               ),
             ],

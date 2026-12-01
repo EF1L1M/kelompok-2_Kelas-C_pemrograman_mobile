@@ -49,8 +49,9 @@ class _JoinGroupLinkScreenState extends State<JoinGroupLinkScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Scaffold(
-      backgroundColor: AppTheme.warmCream,
+      backgroundColor: c.canvas,
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 400),
@@ -62,22 +63,22 @@ class _JoinGroupLinkScreenState extends State<JoinGroupLinkScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const SizedBox(
+                        SizedBox(
                           width: 24,
                           height: 24,
                           child: CircularProgressIndicator(
                             strokeWidth: 2.4,
-                            color: AppTheme.primaryEmerald,
+                            color: c.primary,
                           ),
                         ),
                         const SizedBox(height: 16),
                         Text(
                           'Bergabung ke grup (${widget.inviteCode.toUpperCase()})...',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
-                            color: AppTheme.darkSlate,
+                            color: c.ink,
                           ),
                         ),
                       ],
@@ -89,20 +90,20 @@ class _JoinGroupLinkScreenState extends State<JoinGroupLinkScreen> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Text(
+                        Text(
                           'Gagal Gabung Grup',
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
-                            color: AppTheme.darkSlate,
+                            color: c.ink,
                           ),
                         ),
                         const SizedBox(height: 6),
                         Text(
                           _errorMessage!,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13.5,
-                            color: AppTheme.mutedInk,
+                            color: c.mutedInk,
                             height: 1.5,
                           ),
                         ),

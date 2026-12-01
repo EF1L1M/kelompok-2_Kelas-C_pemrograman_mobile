@@ -73,11 +73,12 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final currentUser = context.watch<AuthCubit>().currentUser;
     if (currentUser == null) {
-      return const Scaffold(
-        backgroundColor: AppTheme.warmCream,
-        body: SafeArea(
+      return Scaffold(
+        backgroundColor: c.canvas,
+        body: const SafeArea(
           child: Padding(
             padding: EdgeInsets.all(20),
             child: SkeletonCardList(count: 4),
@@ -93,7 +94,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
       builder: (context, groupSnap) {
         if (groupSnap.hasError) {
           return Scaffold(
-            backgroundColor: AppTheme.warmCream,
+            backgroundColor: c.canvas,
             appBar: AppBar(
               leading: IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),
@@ -119,7 +120,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
         if (groupSnap.connectionState == ConnectionState.waiting &&
             !groupSnap.hasData) {
           return Scaffold(
-            backgroundColor: AppTheme.warmCream,
+            backgroundColor: c.canvas,
             appBar: AppBar(
               leading: IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),
@@ -136,7 +137,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
         final group = groupSnap.data;
         if (group == null) {
           return Scaffold(
-            backgroundColor: AppTheme.warmCream,
+            backgroundColor: c.canvas,
             appBar: AppBar(
               leading: IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),
@@ -171,14 +172,13 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
             final bool isDesktop = ResponsiveLayout.isDesktop(context);
 
             return Scaffold(
-              backgroundColor: AppTheme.warmCream,
+              backgroundColor: c.canvas,
               appBar: AppBar(
-                backgroundColor:
-                    isDesktop ? AppTheme.paperWhite : AppTheme.warmCream,
+                backgroundColor: isDesktop ? c.surface : c.canvas,
                 bottom: isDesktop
-                    ? const PreferredSize(
-                        preferredSize: Size.fromHeight(1),
-                        child: Divider(height: 1),
+                    ? PreferredSize(
+                        preferredSize: const Size.fromHeight(1),
+                        child: Divider(height: 1, color: c.border),
                       )
                     : null,
                 leading: IconButton(
@@ -193,7 +193,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                 actions: [
                   TextButton.icon(
                     style: TextButton.styleFrom(
-                      foregroundColor: AppTheme.darkSlate,
+                      foregroundColor: c.ink,
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                     ),
                     onPressed: () {
@@ -229,7 +229,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text('Tautan undangan disalin: $link'),
-                            backgroundColor: AppTheme.primaryEmerald,
+                            backgroundColor: c.primaryButton,
                           ),
                         );
                       } else if (value == 'edit') {
@@ -268,34 +268,34 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                             dense: true,
                           ),
                         ),
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: 'delete',
                           child: ListTile(
                             leading: Icon(
                               Icons.delete_outline_rounded,
                               size: 20,
-                              color: AppTheme.statusRejected,
+                              color: c.statusRejected,
                             ),
                             title: Text(
                               'Hapus Grup',
-                              style: TextStyle(color: AppTheme.statusRejected),
+                              style: TextStyle(color: c.statusRejected),
                             ),
                             contentPadding: EdgeInsets.zero,
                             dense: true,
                           ),
                         ),
                       ] else
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: 'leave',
                           child: ListTile(
                             leading: Icon(
                               Icons.logout_rounded,
                               size: 20,
-                              color: AppTheme.statusRejected,
+                              color: c.statusRejected,
                             ),
                             title: Text(
                               'Keluar dari Grup',
-                              style: TextStyle(color: AppTheme.statusRejected),
+                              style: TextStyle(color: c.statusRejected),
                             ),
                             contentPadding: EdgeInsets.zero,
                             dense: true,
@@ -381,9 +381,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                         if (group.description.isNotEmpty) ...[
                           Text(
                             group.description,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13.5,
-                              color: AppTheme.mutedInk,
+                              color: c.mutedInk,
                             ),
                           ),
                           const SizedBox(height: 10),
@@ -401,25 +401,25 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                             padding: const EdgeInsets.symmetric(vertical: 2),
                             child: Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.people_outline_rounded,
                                   size: 18,
-                                  color: AppTheme.primaryEmerald,
+                                  color: c.primary,
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
                                   '${members.length} anggota · Kelola',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w600,
-                                    color: AppTheme.primaryEmerald,
+                                    color: c.primary,
                                   ),
                                 ),
                                 const Spacer(),
                                 StatusTag(
                                   label: isAdmin ? 'Admin Grup' : 'Anggota',
-                                  backgroundColor: AppTheme.warmSand,
-                                  foregroundColor: AppTheme.mutedInk,
+                                  backgroundColor: c.surfaceSubtle,
+                                  foregroundColor: c.mutedInk,
                                 ),
                               ],
                             ),
@@ -435,28 +435,28 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                               child: _StatColumn(
                                 label: 'Total Grup',
                                 value: totalGroupSpendingIdr.toRupiah(),
-                                valueColor: AppTheme.darkSlate,
+                                valueColor: c.ink,
                               ),
                             ),
                             Container(
                               width: 1,
                               height: 30,
-                              color: AppTheme.softBorder,
+                              color: c.border,
                             ),
                             Expanded(
                               child: _StatColumn(
                                 label: 'Harus Dibayar',
                                 value: groupBalance.totalYouOweIdr.toRupiah(),
                                 valueColor: groupBalance.totalYouOweIdr > 0
-                                    ? AppTheme.terracotta
-                                    : AppTheme.darkSlate,
+                                    ? c.terracotta
+                                    : c.ink,
                                 align: CrossAxisAlignment.center,
                               ),
                             ),
                             Container(
                               width: 1,
                               height: 30,
-                              color: AppTheme.softBorder,
+                              color: c.border,
                             ),
                             Expanded(
                               child: _StatColumn(
@@ -464,8 +464,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                                 value:
                                     groupBalance.totalOwedToYouIdr.toRupiah(),
                                 valueColor: groupBalance.totalOwedToYouIdr > 0
-                                    ? AppTheme.primaryEmerald
-                                    : AppTheme.darkSlate,
+                                    ? c.statusPaid
+                                    : c.ink,
                                 align: CrossAxisAlignment.end,
                               ),
                             ),
@@ -480,9 +480,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                       horizontal: 16,
                       vertical: 14,
                     ),
-                    borderColor: pendingIncomingCount > 0
-                        ? AppTheme.honeyAmber
-                        : AppTheme.softBorder,
+                    borderColor:
+                        pendingIncomingCount > 0 ? c.honeyAmber : c.border,
                     onTap: () =>
                         context.push('/groups/${widget.groupId}/debts'),
                     child: Row(
@@ -491,13 +490,13 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                           width: 38,
                           height: 38,
                           decoration: BoxDecoration(
-                            color: AppTheme.sageWash,
+                            color: c.sageWash,
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.account_balance_wallet_outlined,
                             size: 20,
-                            color: AppTheme.primaryEmerald,
+                            color: c.primary,
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -507,20 +506,20 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                             children: [
                               Row(
                                 children: [
-                                  const Text(
+                                  Text(
                                     'Utang Bareng',
                                     style: TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 14.5,
-                                      color: AppTheme.darkSlate,
+                                      color: c.ink,
                                     ),
                                   ),
                                   if (pendingIncomingCount > 0) ...[
                                     const SizedBox(width: 8),
                                     StatusTag(
                                       label: '$pendingIncomingCount perlu dicek',
-                                      backgroundColor: AppTheme.butterWash,
-                                      foregroundColor: AppTheme.honeyAmber,
+                                      backgroundColor: c.butterWash,
+                                      foregroundColor: c.honeyAmber,
                                     ),
                                   ],
                                 ],
@@ -529,17 +528,17 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                               Text(
                                 'Harus Dibayar ${groupBalance.totalYouOweIdr.toRupiah()} · '
                                 'Harus Diterima ${groupBalance.totalOwedToYouIdr.toRupiah()}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
-                                  color: AppTheme.mutedInk,
+                                  color: c.mutedInk,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        const Icon(
+                        Icon(
                           Icons.chevron_right_rounded,
-                          color: AppTheme.subtleInk,
+                          color: c.subtleInk,
                         ),
                       ],
                     ),
@@ -587,10 +586,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                     decoration: InputDecoration(
                       hintText: 'Cari judul tagihan...',
                       isDense: true,
-                      prefixIcon: const Icon(
+                      prefixIcon: Icon(
                         Icons.search_rounded,
                         size: 20,
-                        color: AppTheme.mutedInk,
+                        color: c.mutedInk,
                       ),
                       suffixIcon: _billSearchQuery.isNotEmpty
                           ? IconButton(
@@ -650,11 +649,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                                   children: [
                                     Text(
                                       'Daftar Tagihan (${filteredBills.length})',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 18,
                                         fontWeight: FontWeight.w700,
                                         letterSpacing: -0.35,
-                                        color: AppTheme.darkSlate,
+                                        color: c.ink,
                                       ),
                                     ),
                                     if (myMonthlySpendingIdr > 0) ...[
@@ -662,9 +661,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                                       StatusTag(
                                         label:
                                             'Bulan ini: ${myMonthlySpendingIdr.toRupiah()}',
-                                        backgroundColor: AppTheme.sageWash,
-                                        foregroundColor:
-                                            AppTheme.primaryEmerald,
+                                        backgroundColor: c.sageWash,
+                                        foregroundColor: c.primary,
                                       ),
                                     ],
                                     const Spacer(),
@@ -793,9 +791,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                                     ? StatusTag(
                                         label:
                                             'Bulan ini: ${myMonthlySpendingIdr.toRupiah()}',
-                                        backgroundColor: AppTheme.sageWash,
-                                        foregroundColor:
-                                            AppTheme.primaryEmerald,
+                                        backgroundColor: c.sageWash,
+                                        foregroundColor: c.primary,
                                       )
                                     : null,
                               ),
@@ -891,7 +888,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: AppTheme.softBorder,
+                    color: ctx.colors.border,
                     borderRadius: BorderRadius.circular(10),
                   ),
                 ),
@@ -1334,6 +1331,7 @@ class _StatColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: Column(
@@ -1341,9 +1339,9 @@ class _StatColumn extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11.5,
-              color: AppTheme.mutedInk,
+              color: c.mutedInk,
             ),
           ),
           const SizedBox(height: 3),
@@ -1375,6 +1373,7 @@ class _FilterChipTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return InkWell(
       borderRadius: BorderRadius.circular(10),
       onTap: onTap,
@@ -1382,10 +1381,10 @@ class _FilterChipTab extends StatelessWidget {
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? AppTheme.darkSlate : AppTheme.paperWhite,
+          color: selected ? c.ink : c.surface,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: selected ? AppTheme.darkSlate : AppTheme.softBorder,
+            color: selected ? c.ink : c.border,
           ),
         ),
         child: Text(
@@ -1393,7 +1392,7 @@ class _FilterChipTab extends StatelessWidget {
           style: TextStyle(
             fontSize: 12.5,
             fontWeight: FontWeight.w600,
-            color: selected ? Colors.white : AppTheme.mutedInk,
+            color: selected ? c.canvas : c.mutedInk,
           ),
         ),
       ),
@@ -1414,6 +1413,7 @@ class _BillLedgerRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final isSettled = bill.status == BillStatus.settled;
 
     return AppSurfaceCard(
@@ -1433,19 +1433,19 @@ class _BillLedgerRow extends StatelessWidget {
                       bill.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.2,
-                        color: AppTheme.darkSlate,
+                        color: c.ink,
                       ),
                     ),
                     const SizedBox(height: 3),
                     Text(
                       '${bill.createdAt.toIndoDate()} · ${bill.participantSummaries.length} peserta${bill.currencyCode != "IDR" ? " · ${bill.currencyCode}" : ""}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: AppTheme.mutedInk,
+                        color: c.mutedInk,
                       ),
                     ),
                   ],
@@ -1459,16 +1459,14 @@ class _BillLedgerRow extends StatelessWidget {
                     bill.grandTotalIdr.toRupiah(),
                     style: AppTypography.money(
                       fontSize: 15,
-                      color: AppTheme.darkSlate,
+                      color: c.ink,
                     ),
                   ),
                   const SizedBox(height: 4),
                   StatusTag(
                     label: isSettled ? 'Semua Lunas' : 'Belum Lunas',
-                    backgroundColor:
-                        isSettled ? AppTheme.sageWash : AppTheme.butterWash,
-                    foregroundColor:
-                        isSettled ? AppTheme.primaryEmerald : AppTheme.honeyAmber,
+                    backgroundColor: isSettled ? c.sageWash : c.butterWash,
+                    foregroundColor: isSettled ? c.statusPaid : c.honeyAmber,
                   ),
                 ],
               ),
@@ -1480,7 +1478,7 @@ class _BillLedgerRow extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w500,
-              color: isCreator ? AppTheme.primaryEmerald : AppTheme.mutedInk,
+              color: isCreator ? c.primary : c.mutedInk,
             ),
           ),
         ],

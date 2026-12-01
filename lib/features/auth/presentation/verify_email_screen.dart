@@ -75,7 +75,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(message),
-          backgroundColor: AppTheme.honeyAmber,
+          backgroundColor: context.colors.statusPending,
         ),
       );
     }
@@ -88,22 +88,23 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     final err = await context.read<AuthCubit>().resendVerificationEmail();
     if (!mounted) return;
     setState(() => _isResending = false);
+    final c = context.colors;
 
     if (err == null) {
       _startResendCooldown();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
+        SnackBar(
+          content: const Text(
             'Tautan verifikasi baru dikirim. Cek Kotak Masuk atau folder Spam.',
           ),
-          backgroundColor: AppTheme.primaryEmerald,
+          backgroundColor: c.primaryButton,
         ),
       );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(err),
-          backgroundColor: AppTheme.statusRejected,
+          backgroundColor: c.statusRejected,
         ),
       );
     }
@@ -111,6 +112,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return BlocConsumer<AuthCubit, AuthState>(
       listener: (context, state) {
         if (state is AuthAuthenticated) {
@@ -124,7 +126,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
             state is AuthEmailUnverified ? state.email : 'emailmu';
 
         return Scaffold(
-          backgroundColor: AppTheme.warmCream,
+          backgroundColor: c.canvas,
           body: DesktopAuthSplitShell(
             headline: 'Satu langkah lagi\nuntuk mulai patungan.',
             formChild: SafeArea(
@@ -137,129 +139,129 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 420),
                     child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Row(
-                        children: [
-                          BagiTigaKanLogo(size: 32),
-                          SizedBox(width: 10),
-                          BagiTigaKanWordmark(fontSize: 18),
-                        ],
-                      ),
-                      const SizedBox(height: 28),
-                      AppSurfaceCard(
-                        padding: const EdgeInsets.all(22),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Row(
                           children: [
-                            Container(
-                              width: 48,
-                              height: 48,
-                              decoration: BoxDecoration(
-                                color: AppTheme.sageWash,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Icon(
-                                Icons.mark_email_unread_outlined,
-                                size: 24,
-                                color: AppTheme.primaryEmerald,
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            const Text(
-                              'Verifikasi alamat emailmu',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.4,
-                                color: AppTheme.darkSlate,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            const Text(
-                              'Tautan verifikasi sudah dikirim ke:',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                color: AppTheme.mutedInk,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            StatusTag(
-                              icon: Icons.alternate_email_rounded,
-                              label: email,
-                              backgroundColor: AppTheme.warmSand,
-                              foregroundColor: AppTheme.darkSlate,
-                            ),
-                            const SizedBox(height: 14),
-                            const Text(
-                              'Buka Kotak Masuk atau folder Spam, klik tautan dari BagiTigaKan, lalu tekan tombol di bawah untuk melanjutkan.',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                color: AppTheme.mutedInk,
-                                height: 1.5,
-                              ),
-                            ),
+                            BagiTigaKanLogo(size: 32),
+                            SizedBox(width: 10),
+                            BagiTigaKanWordmark(fontSize: 18),
                           ],
                         ),
-                      ),
-                      if (FirebaseAppConfig.useEmulator) ...[
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 28),
                         AppSurfaceCard(
-                          color: AppTheme.butterWash,
-                          borderColor:
-                              AppTheme.honeyAmber.withValues(alpha: 0.3),
-                          padding: const EdgeInsets.all(12),
-                          radius: 12,
-                          child: const Text(
-                            'Mode Emulator: tautan verifikasi dicetak di terminal / firebase-emulator-stdout.log.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppTheme.darkSlate,
-                            ),
+                          padding: const EdgeInsets.all(22),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 48,
+                                height: 48,
+                                decoration: BoxDecoration(
+                                  color: c.sageWash,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Icon(
+                                  Icons.mark_email_unread_outlined,
+                                  size: 24,
+                                  color: c.primary,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              Text(
+                                'Verifikasi alamat emailmu',
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.4,
+                                  color: c.ink,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Tautan verifikasi sudah dikirim ke:',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: c.mutedInk,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              StatusTag(
+                                icon: Icons.alternate_email_rounded,
+                                label: email,
+                                backgroundColor: c.surfaceSubtle,
+                                foregroundColor: c.ink,
+                              ),
+                              const SizedBox(height: 14),
+                              Text(
+                                'Buka Kotak Masuk atau folder Spam, klik tautan dari BagiTigaKan, lalu tekan tombol di bawah untuk melanjutkan.',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: c.mutedInk,
+                                  height: 1.5,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ],
-                      const SizedBox(height: 20),
-                      ElevatedButton(
-                        onPressed: _isChecking ? null : _handleCheckVerified,
-                        child: _isChecking
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Text('Saya Sudah Verifikasi'),
-                      ),
-                      const SizedBox(height: 10),
-                      OutlinedButton(
-                        onPressed: (_isResending || _resendCooldownSec > 0)
-                            ? null
-                            : _handleResendEmail,
-                        child: Text(
-                          _resendCooldownSec > 0
-                              ? 'Kirim Ulang dalam ${_resendCooldownSec}d'
-                              : (_isResending
-                                  ? 'Mengirim ulang...'
-                                  : 'Kirim Ulang Email Verifikasi'),
+                        if (FirebaseAppConfig.useEmulator) ...[
+                          const SizedBox(height: 12),
+                          AppSurfaceCard(
+                            color: c.butterWash,
+                            borderColor:
+                                c.statusPending.withValues(alpha: 0.35),
+                            padding: const EdgeInsets.all(12),
+                            radius: 12,
+                            child: Text(
+                              'Mode Emulator: tautan verifikasi dicetak di terminal / firebase-emulator-stdout.log.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: c.ink,
+                              ),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 20),
+                        ElevatedButton(
+                          onPressed: _isChecking ? null : _handleCheckVerified,
+                          child: _isChecking
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text('Saya Sudah Verifikasi'),
                         ),
-                      ),
-                      const SizedBox(height: 18),
-                      TextButton(
-                        onPressed: () async {
-                          await context.read<AuthCubit>().signOut();
-                          if (context.mounted) context.go('/login');
-                        },
-                        child: const Text('Salah email? Keluar & ganti akun'),
-                      ),
-                    ],
+                        const SizedBox(height: 10),
+                        OutlinedButton(
+                          onPressed: (_isResending || _resendCooldownSec > 0)
+                              ? null
+                              : _handleResendEmail,
+                          child: Text(
+                            _resendCooldownSec > 0
+                                ? 'Kirim Ulang dalam ${_resendCooldownSec}d'
+                                : (_isResending
+                                    ? 'Mengirim ulang...'
+                                    : 'Kirim Ulang Email Verifikasi'),
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        TextButton(
+                          onPressed: () async {
+                            await context.read<AuthCubit>().signOut();
+                            if (context.mounted) context.go('/login');
+                          },
+                          child: const Text('Salah email? Keluar & ganti akun'),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
           ),
         );
       },

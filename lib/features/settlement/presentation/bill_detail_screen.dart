@@ -63,11 +63,12 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final currentUser = context.watch<AuthCubit>().currentUser;
     if (currentUser == null) {
-      return const Scaffold(
-        backgroundColor: AppTheme.warmCream,
-        body: SafeArea(
+      return Scaffold(
+        backgroundColor: c.canvas,
+        body: const SafeArea(
           child: Padding(
             padding: EdgeInsets.all(20),
             child: SkeletonCardList(count: 3, cardHeight: 110),
@@ -81,12 +82,13 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
       child: BlocConsumer<SettlementCubit, SettlementViewState>(
         listener: (context, state) {
           if (state.actionMessage != null) {
+            final palette = context.colors;
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(state.actionMessage!),
                 backgroundColor: state.isError
-                    ? AppTheme.statusRejected
-                    : AppTheme.primaryEmerald,
+                    ? palette.statusRejected
+                    : palette.primaryButton,
               ),
             );
           }
@@ -95,7 +97,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           final detail = state.detail;
           if (state.isLoading) {
             return Scaffold(
-              backgroundColor: AppTheme.warmCream,
+              backgroundColor: c.canvas,
               appBar: AppBar(
                 leading: IconButton(
                   icon: const Icon(Icons.arrow_back_rounded),
@@ -114,7 +116,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
 
           if (detail == null) {
             return Scaffold(
-              backgroundColor: AppTheme.warmCream,
+              backgroundColor: c.canvas,
               appBar: AppBar(
                 leading: IconButton(
                   icon: const Icon(Icons.arrow_back_rounded),
@@ -151,14 +153,13 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           final hPad = ResponsiveLayout.horizontalPadding(context);
 
           return Scaffold(
-            backgroundColor: AppTheme.warmCream,
+            backgroundColor: c.canvas,
             appBar: AppBar(
-              backgroundColor:
-                  isDesktop ? AppTheme.paperWhite : AppTheme.warmCream,
+              backgroundColor: isDesktop ? c.surface : c.canvas,
               bottom: isDesktop
-                  ? const PreferredSize(
-                      preferredSize: Size.fromHeight(1),
-                      child: Divider(height: 1),
+                  ? PreferredSize(
+                      preferredSize: const Size.fromHeight(1),
+                      child: Divider(height: 1, color: c.border),
                     )
                   : null,
               leading: IconButton(
@@ -179,11 +180,11 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                         .buildShareableBillSummary(detail);
                     Clipboard.setData(ClipboardData(text: summary));
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
+                      SnackBar(
+                        content: const Text(
                           'Ringkasan tagihan disalin — siap ditempel ke WhatsApp/chat.',
                         ),
-                        backgroundColor: AppTheme.primaryEmerald,
+                        backgroundColor: c.primaryButton,
                       ),
                     );
                   },
@@ -199,10 +200,10 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                 if (isBillCreator || isGroupAdmin)
                   IconButton(
                     tooltip: 'Hapus Tagihan',
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.delete_outline_rounded,
                       size: 21,
-                      color: AppTheme.statusRejected,
+                      color: c.statusRejected,
                     ),
                     onPressed: () => _confirmDeleteBill(
                       context,
@@ -304,6 +305,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
   }
 
   Widget _buildReceiptSummaryCard(RichBillDetail detail) {
+    final c = context.colors;
     final bill = detail.bill;
     final isSettled = bill.status == BillStatus.settled;
     final totalParticipants = detail.participants.length;
@@ -325,28 +327,25 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   children: [
                     StatusTag(
                       label: isSettled ? 'Semua Lunas' : 'Belum Lunas',
-                      backgroundColor:
-                          isSettled ? AppTheme.sageWash : AppTheme.butterWash,
-                      foregroundColor: isSettled
-                          ? AppTheme.primaryEmerald
-                          : AppTheme.honeyAmber,
+                      backgroundColor: isSettled ? c.sageWash : c.butterWash,
+                      foregroundColor: isSettled ? c.statusPaid : c.honeyAmber,
                     ),
                     const SizedBox(height: 10),
                     Text(
                       bill.title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.45,
-                        color: AppTheme.darkSlate,
+                        color: c.ink,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       'Yang Bayar Dulu: ${detail.creator.fullName} · ${bill.createdAt.toIndoDate()}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
-                        color: AppTheme.mutedInk,
+                        color: c.mutedInk,
                       ),
                     ),
                   ],
@@ -358,18 +357,16 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   CircularProgressRing(
                     progress: progress,
                     size: 54,
-                    color: isSettled
-                        ? AppTheme.statusPaid
-                        : AppTheme.primaryEmerald,
+                    color: isSettled ? c.statusPaid : c.primary,
                     centerText: '$paidParticipants/$totalParticipants',
                   ),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     'Lunas',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w500,
-                      color: AppTheme.mutedInk,
+                      color: c.mutedInk,
                     ),
                   ),
                 ],
@@ -382,8 +379,8 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
               icon: Icons.currency_exchange_rounded,
               label:
                   '1 ${bill.currencyCode} = ${bill.exchangeRate.toRupiah()} (${bill.rateDate.toIndoDate()})',
-              backgroundColor: AppTheme.warmSand,
-              foregroundColor: AppTheme.darkSlate,
+              backgroundColor: c.surfaceSubtle,
+              foregroundColor: c.ink,
             ),
           ],
           const Padding(
@@ -416,19 +413,19 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'Total Tagihan',
                 style: TextStyle(
                   fontWeight: FontWeight.w600,
                   fontSize: 14,
-                  color: AppTheme.darkSlate,
+                  color: c.ink,
                 ),
               ),
               Text(
                 bill.grandTotalIdr.toRupiah(),
                 style: AppTypography.money(
                   fontSize: 20,
-                  color: AppTheme.darkSlate,
+                  color: c.ink,
                 ),
               ),
             ],
@@ -444,6 +441,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     required ParticipantWithProfile myParticipant,
     required List<DebtPaymentModel> pendingPayments,
   }) {
+    final c = context.colors;
     final part = myParticipant.participant;
     final double pendingToCreator = pendingPayments
         .where(
@@ -468,12 +466,12 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'Bagian Kamu',
                 style: TextStyle(
                   fontWeight: FontWeight.w600,
                   fontSize: 13.5,
-                  color: AppTheme.mutedInk,
+                  color: c.mutedInk,
                 ),
               ),
               _StatusTagForPayment(status: status),
@@ -484,15 +482,13 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
             part.totalDueIdr.toRupiah(),
             style: AppTypography.money(
               fontSize: 26,
-              color: status == PaymentStatus.paid
-                  ? AppTheme.primaryEmerald
-                  : AppTheme.darkSlate,
+              color: status == PaymentStatus.paid ? c.statusPaid : c.ink,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             'Item ${part.itemsSubtotalIdr.toRupiah()} + Pajak ${part.taxShareIdr.toRupiah()} + Layanan ${part.serviceShareIdr.toRupiah()} - Diskon ${part.discountShareIdr.toRupiah()}',
-            style: const TextStyle(fontSize: 12, color: AppTheme.mutedInk),
+            style: TextStyle(fontSize: 12, color: c.mutedInk),
           ),
           if (detail.creator.paymentInfo.trim().isNotEmpty &&
               status != PaymentStatus.paid) ...[
@@ -500,9 +496,9 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppTheme.warmCream,
+                color: c.canvas,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppTheme.softBorder),
+                border: Border.all(color: c.border),
               ),
               child: Row(
                 children: [
@@ -512,19 +508,19 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                       children: [
                         Text(
                           'Tujuan Transfer (${detail.creator.fullName})',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
-                            color: AppTheme.mutedInk,
+                            color: c.mutedInk,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           detail.creator.paymentInfo,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w600,
-                            color: AppTheme.darkSlate,
+                            color: c.ink,
                           ),
                         ),
                       ],
@@ -532,10 +528,10 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   ),
                   IconButton(
                     tooltip: 'Salin rekening',
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.copy_rounded,
                       size: 18,
-                      color: AppTheme.primaryEmerald,
+                      color: c.primary,
                     ),
                     onPressed: () {
                       AppHaptics.selection();
@@ -560,7 +556,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
               style: AppTypography.money(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
-                color: AppTheme.honeyAmber,
+                color: c.honeyAmber,
               ),
             ),
           ],
@@ -572,10 +568,10 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   if (status == PaymentStatus.rejected) ...[
                     Text(
                       'Konfirmasi sebelumnya ditolak ${detail.creator.fullName}. Silakan kirim ulang lewat Utang Bareng.',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w500,
-                        color: AppTheme.statusRejected,
+                        color: c.statusRejected,
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -595,14 +591,14 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppTheme.butterWash,
+                      color: c.butterWash,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.schedule_rounded,
-                          color: AppTheme.honeyAmber,
+                          color: c.honeyAmber,
                           size: 18,
                         ),
                         const SizedBox(width: 8),
@@ -611,10 +607,10 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                             hasPendingLedgerPayment
                                 ? 'Pembayaran ${pendingToCreator.toRupiah()} menunggu dicek ${detail.creator.fullName}.'
                                 : 'Menunggu ${detail.creator.fullName} mengecek transfermu.',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
-                              color: AppTheme.darkSlate,
+                              color: c.ink,
                             ),
                           ),
                         ),
@@ -638,24 +634,24 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
             PaymentStatus.paid => Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppTheme.sageWash,
+                  color: c.sageWash,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.check_circle_outline_rounded,
-                      color: AppTheme.primaryEmerald,
+                      color: c.statusPaid,
                       size: 18,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         'Lunas — dikonfirmasi oleh ${detail.creator.fullName}.',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: AppTheme.primaryEmerald,
+                          color: c.statusPaid,
                         ),
                       ),
                     ),
@@ -674,6 +670,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     required String creatorUid,
     required List<DebtPaymentModel> pendingPayments,
   }) {
+    final c = context.colors;
     final pendingClaims = detail.participants
         .where((p) => p.participant.paymentStatus == PaymentStatus.pending)
         .toList();
@@ -691,7 +688,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
 
     return AppSurfaceCard(
       padding: const EdgeInsets.all(16),
-      borderColor: totalPending > 0 ? AppTheme.honeyAmber : AppTheme.softBorder,
+      borderColor: totalPending > 0 ? c.honeyAmber : c.border,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -701,8 +698,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                  color:
-                      totalPending > 0 ? AppTheme.butterWash : AppTheme.sageWash,
+                  color: totalPending > 0 ? c.butterWash : c.sageWash,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
@@ -710,9 +706,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                       ? Icons.mark_chat_unread_outlined
                       : Icons.verified_user_outlined,
                   size: 18,
-                  color: totalPending > 0
-                      ? AppTheme.honeyAmber
-                      : AppTheme.primaryEmerald,
+                  color: totalPending > 0 ? c.honeyAmber : c.primary,
                 ),
               ),
               const SizedBox(width: 12),
@@ -724,19 +718,19 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                       totalPending == 0
                           ? 'Kamu Yang Bayar Dulu'
                           : '$totalPending Transfer Menunggu Dicek',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 14.5,
-                        color: AppTheme.darkSlate,
+                        color: c.ink,
                       ),
                     ),
                     Text(
                       totalPending == 0
                           ? 'Kirim pengingat atau tandai lunas langsung pada daftar peserta di bawah.'
                           : 'Periksa transfer masuk lalu terima atau tolak.',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
-                        color: AppTheme.mutedInk,
+                        color: c.mutedInk,
                       ),
                     ),
                   ],
@@ -752,9 +746,9 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                 margin: const EdgeInsets.only(bottom: 8),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppTheme.warmCream,
+                  color: c.canvas,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppTheme.softBorder),
+                  border: Border.all(color: c.border),
                 ),
                 child: Row(
                   children: [
@@ -764,16 +758,17 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                         children: [
                           Text(
                             payerName,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.w600,
                               fontSize: 13.5,
+                              color: c.ink,
                             ),
                           ),
                           Text(
                             payment.amountIdr.toRupiah(),
                             style: AppTypography.money(
                               fontSize: 14,
-                              color: AppTheme.primaryEmerald,
+                              color: c.primary,
                             ),
                           ),
                           if (payment.method.isNotEmpty ||
@@ -784,9 +779,9 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                                   'Via ${payment.method}',
                                 if (payment.note.isNotEmpty) payment.note,
                               ].join(' · '),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11.5,
-                                color: AppTheme.mutedInk,
+                                color: c.mutedInk,
                               ),
                             ),
                         ],
@@ -794,7 +789,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                     ),
                     OutlinedButton(
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: AppTheme.statusRejected,
+                        foregroundColor: c.statusRejected,
                         minimumSize: const Size(0, 38),
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                       ),
@@ -838,9 +833,9 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                 margin: const EdgeInsets.only(bottom: 8),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppTheme.warmCream,
+                  color: c.canvas,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppTheme.softBorder),
+                  border: Border.all(color: c.border),
                 ),
                 child: Row(
                   children: [
@@ -850,24 +845,25 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                         children: [
                           Text(
                             claim.user.fullName,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.w600,
                               fontSize: 13.5,
+                              color: c.ink,
                             ),
                           ),
                           Text(
                             claim.participant.totalDueIdr.toRupiah(),
                             style: AppTypography.money(
                               fontSize: 14,
-                              color: AppTheme.primaryEmerald,
+                              color: c.primary,
                             ),
                           ),
                           if (claim.participant.paymentMethod.isNotEmpty)
                             Text(
                               'Via ${claim.participant.paymentMethod}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11.5,
-                                color: AppTheme.mutedInk,
+                                color: c.mutedInk,
                               ),
                             ),
                         ],
@@ -875,7 +871,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                     ),
                     OutlinedButton(
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: AppTheme.statusRejected,
+                        foregroundColor: c.statusRejected,
                         minimumSize: const Size(0, 38),
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                       ),
@@ -926,6 +922,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     required String currentUid,
     required List<DebtPaymentModel> pendingPayments,
   }) {
+    final c = context.colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -933,10 +930,10 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           title: 'Daftar Patungan',
           trailing: Text(
             '${detail.paidCount}/${detail.participants.length} lunas',
-            style: const TextStyle(
+            style: TextStyle(
               fontWeight: FontWeight.w600,
               fontSize: 12.5,
-              color: AppTheme.primaryEmerald,
+              color: c.primary,
             ),
           ),
         ),
@@ -985,17 +982,17 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                                 children: [
                                   Text(
                                     '${item.user.fullName}${isCreatorRow ? " · Yang Bayar Dulu" : ""}',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontWeight: FontWeight.w600,
                                       fontSize: 14,
-                                      color: AppTheme.darkSlate,
+                                      color: c.ink,
                                     ),
                                   ),
                                   Text(
                                     part.totalDueIdr.toRupiah(),
                                     style: AppTypography.money(
                                       fontSize: 14,
-                                      color: AppTheme.primaryEmerald,
+                                      color: c.primary,
                                     ),
                                   ),
                                 ],
@@ -1015,18 +1012,18 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                                   item.assignedItems
                                       .map((e) => e.item.itemName)
                                       .join(' · '),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w500,
-                                    color: AppTheme.darkSlate,
+                                    color: c.ink,
                                   ),
                                 ),
                               const SizedBox(height: 2),
                               Text(
                                 'Subtotal ${part.itemsSubtotalIdr.toRupiah()} · Pajak ${part.taxShareIdr.toRupiah()} · Layanan ${part.serviceShareIdr.toRupiah()} · Diskon ${part.discountShareIdr.toRupiah()}${part.paymentMethod.isNotEmpty ? " · ${part.paymentMethod}" : ""}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11.5,
-                                  color: AppTheme.mutedInk,
+                                  color: c.mutedInk,
                                 ),
                               ),
                               if (isBillCreator && !isCreatorRow) ...[
@@ -1085,8 +1082,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                                         PaymentStatus.pending) ...[
                                       OutlinedButton(
                                         style: OutlinedButton.styleFrom(
-                                          foregroundColor:
-                                              AppTheme.statusRejected,
+                                          foregroundColor: c.statusRejected,
                                           minimumSize: const Size(0, 36),
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: 12,
@@ -1144,6 +1140,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
   }
 
   Widget _buildItemsCard(RichBillDetail detail) {
+    final c = context.colors;
     final bill = detail.bill;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1171,18 +1168,18 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                             children: [
                               Text(
                                 '${item.qty}× ${item.itemName}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 14,
-                                  color: AppTheme.darkSlate,
+                                  color: c.ink,
                                 ),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 'Dibagi ${assignees.length} orang · @ ${item.unitPrice.toCurrency(bill.currencyCode)}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
-                                  color: AppTheme.mutedInk,
+                                  color: c.mutedInk,
                                 ),
                               ),
                             ],
@@ -1194,7 +1191,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                           style: AppTypography.money(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
-                            color: AppTheme.darkSlate,
+                            color: c.ink,
                           ),
                         ),
                       ],
@@ -1291,11 +1288,12 @@ class _StatusTagForPayment extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final (Color bg, Color fg) = switch (status) {
-      PaymentStatus.unpaid => (AppTheme.apricotWash, AppTheme.statusUnpaid),
-      PaymentStatus.pending => (AppTheme.butterWash, AppTheme.honeyAmber),
-      PaymentStatus.paid => (AppTheme.sageWash, AppTheme.statusPaid),
-      PaymentStatus.rejected => (AppTheme.apricotWash, AppTheme.statusRejected),
+      PaymentStatus.unpaid => (c.apricotWash, c.statusUnpaid),
+      PaymentStatus.pending => (c.butterWash, c.honeyAmber),
+      PaymentStatus.paid => (c.sageWash, c.statusPaid),
+      PaymentStatus.rejected => (c.apricotWash, c.statusRejected),
     };
     return StatusTag(
       label: status.shortLabel,
@@ -1313,6 +1311,7 @@ class _SummaryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Padding(
       padding: const EdgeInsets.only(bottom: 7),
       child: Row(
@@ -1320,14 +1319,14 @@ class _SummaryRow extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(fontSize: 13.5, color: AppTheme.mutedInk),
+            style: TextStyle(fontSize: 13.5, color: c.mutedInk),
           ),
           Text(
             value,
             style: AppTypography.money(
               fontSize: 13.5,
               fontWeight: FontWeight.w600,
-              color: AppTheme.darkSlate,
+              color: c.ink,
             ),
           ),
         ],

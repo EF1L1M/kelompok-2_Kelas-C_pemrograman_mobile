@@ -31,11 +31,12 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final currentUser = context.watch<AuthCubit>().currentUser;
     if (currentUser == null) {
-      return const Scaffold(
-        backgroundColor: AppTheme.warmCream,
-        body: SafeArea(
+      return Scaffold(
+        backgroundColor: c.canvas,
+        body: const SafeArea(
           child: Padding(
             padding: EdgeInsets.all(20),
             child: SkeletonCardList(count: 4, cardHeight: 74),
@@ -57,14 +58,13 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
         final hPad = ResponsiveLayout.horizontalPadding(context);
 
         return Scaffold(
-          backgroundColor: AppTheme.warmCream,
+          backgroundColor: c.canvas,
           appBar: AppBar(
-            backgroundColor:
-                isDesktop ? AppTheme.paperWhite : AppTheme.warmCream,
+            backgroundColor: isDesktop ? c.surface : c.canvas,
             bottom: isDesktop
-                ? const PreferredSize(
-                    preferredSize: Size.fromHeight(1),
-                    child: Divider(height: 1),
+                ? PreferredSize(
+                    preferredSize: const Size.fromHeight(1),
+                    child: Divider(height: 1, color: c.border),
                   )
                 : null,
             leading: IconButton(
@@ -81,9 +81,11 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
                     await repo.markAllNotificationsAsRead(currentUser.uid);
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Semua notifikasi ditandai sudah dibaca.'),
-                          backgroundColor: AppTheme.primaryEmerald,
+                        SnackBar(
+                          content: const Text(
+                            'Semua notifikasi ditandai sudah dibaca.',
+                          ),
+                          backgroundColor: context.colors.primaryButton,
                         ),
                       );
                     }
@@ -107,6 +109,7 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
     List<AppNotification> list,
     BillSettlementRepository repo,
   ) {
+    final c = context.colors;
     if (snapshot.connectionState == ConnectionState.waiting &&
         !snapshot.hasData) {
       return const Padding(
@@ -143,14 +146,13 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
       itemBuilder: (context, index) {
         final notif = list[index];
         final iconData = _iconForType(notif.type);
-        final iconColor = _colorForType(notif.type);
+        final iconColor = _colorForType(c, notif.type);
 
         return AppSurfaceCard(
           padding: const EdgeInsets.all(14),
-          color: notif.isRead ? AppTheme.paperWhite : const Color(0xFFFDFCF9),
-          borderColor: notif.isRead
-              ? AppTheme.softBorder
-              : AppTheme.primaryEmerald.withValues(alpha: 0.35),
+          color: notif.isRead ? c.surface : c.sageWash.withValues(alpha: 0.45),
+          borderColor:
+              notif.isRead ? c.border : c.primary.withValues(alpha: 0.35),
           onTap: () async {
             AppHaptics.selection();
             await repo.markNotificationAsRead(notif.notifId);
@@ -168,7 +170,7 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.1),
+                  color: iconColor.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(iconData, color: iconColor, size: 18),
@@ -184,8 +186,8 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
                           Container(
                             width: 7,
                             height: 7,
-                            decoration: const BoxDecoration(
-                              color: AppTheme.primaryEmerald,
+                            decoration: BoxDecoration(
+                              color: c.primary,
                               shape: BoxShape.circle,
                             ),
                           ),
@@ -199,15 +201,15 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
                                   ? FontWeight.w600
                                   : FontWeight.w700,
                               fontSize: 13.5,
-                              color: AppTheme.darkSlate,
+                              color: c.ink,
                             ),
                           ),
                         ),
                         Text(
                           notif.createdAt.toRelativeTime(),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
-                            color: AppTheme.subtleInk,
+                            color: c.subtleInk,
                           ),
                         ),
                       ],
@@ -215,9 +217,9 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
                     const SizedBox(height: 4),
                     Text(
                       notif.message,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
-                        color: AppTheme.mutedInk,
+                        color: c.mutedInk,
                         height: 1.45,
                       ),
                     ),
@@ -242,14 +244,14 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
         NotifType.debtPaymentRejected => Icons.error_outline_rounded,
       };
 
-  Color _colorForType(NotifType type) => switch (type) {
-        NotifType.newBill => AppTheme.darkSlate,
-        NotifType.pending => AppTheme.honeyAmber,
-        NotifType.reminder => AppTheme.honeyAmber,
-        NotifType.verified => AppTheme.statusPaid,
-        NotifType.rejected => AppTheme.statusRejected,
-        NotifType.debtPaymentClaim => AppTheme.honeyAmber,
-        NotifType.debtPaymentConfirmed => AppTheme.statusPaid,
-        NotifType.debtPaymentRejected => AppTheme.statusRejected,
+  Color _colorForType(AppPalette c, NotifType type) => switch (type) {
+        NotifType.newBill => c.ink,
+        NotifType.pending => c.honeyAmber,
+        NotifType.reminder => c.honeyAmber,
+        NotifType.verified => c.statusPaid,
+        NotifType.rejected => c.statusRejected,
+        NotifType.debtPaymentClaim => c.honeyAmber,
+        NotifType.debtPaymentConfirmed => c.statusPaid,
+        NotifType.debtPaymentRejected => c.statusRejected,
       };
 }

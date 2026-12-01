@@ -150,16 +150,17 @@ class OpenSourceApiRepository {
   /// 3. Bila AI gagal/tidak aktif: OCR on-device ML Kit (Android) / Tesseract.js
   ///    (Web), lalu parsing teks di `Isolate.run`.
   Future<ApiResponse<ParsedReceiptDraft>> scanReceiptImage(
-    Uint8List imageBytes,
-  ) async {
+    Uint8List imageBytes, {
+    bool allowAi = true,
+  }) async {
     final Stopwatch sw = Stopwatch()..start();
     try {
       final Uint8List preparedBytes =
           await IsolateWorkers.compressReceiptImageInIsolate(imageBytes);
 
-      // Langkah 2: AI Gemini
+      // Langkah 2: AI Gemini (opsional — menghormati preferensi Pengaturan)
       String aiFallbackNote = '';
-      if (AiReceiptReader.enabled) {
+      if (allowAi && AiReceiptReader.enabled) {
         try {
           final payload = await _aiReader.read(preparedBytes);
           final ParsedReceiptDraft aiDraft =

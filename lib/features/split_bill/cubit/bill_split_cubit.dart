@@ -97,13 +97,25 @@ class BillSplitCubit extends Cubit<BillState> {
     );
   }
 
-  /// Pindai Foto Struk Nyata (kamera / galeri) -> OCR on-device (UFD-3a, FR-03)
-  Future<void> scanReceiptImage(Uint8List imageBytes) async {
+  /// Pindai Foto Struk Nyata (kamera / galeri) -> AI Gemini / OCR on-device
+  Future<void> scanReceiptImage(
+    Uint8List imageBytes, {
+    bool allowAi = true,
+  }) async {
     final currentLoaded = state is BillLoaded ? state as BillLoaded : null;
     if (currentLoaded == null) return;
 
-    emit(const BillLoading('Membaca teks struk dengan OCR...'));
-    final result = await _apiRepository.scanReceiptImage(imageBytes);
+    emit(
+      BillLoading(
+        allowAi
+            ? 'Membaca teks struk dengan AI / OCR...'
+            : 'Membaca teks struk secara lokal (OCR)...',
+      ),
+    );
+    final result = await _apiRepository.scanReceiptImage(
+      imageBytes,
+      allowAi: allowAi,
+    );
     await _applyParsedReceipt(result, currentLoaded, isDemo: false);
   }
 

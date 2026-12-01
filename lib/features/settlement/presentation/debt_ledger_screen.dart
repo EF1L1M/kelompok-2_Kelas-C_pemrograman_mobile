@@ -59,11 +59,11 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
 
   void _showSnack(String message, {bool isError = false}) {
     if (!mounted) return;
+    final c = context.colors;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor:
-            isError ? AppTheme.statusRejected : AppTheme.primaryEmerald,
+        backgroundColor: isError ? c.statusRejected : c.primaryButton,
       ),
     );
   }
@@ -75,10 +75,12 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final uid = context.watch<AuthCubit>().currentUser?.uid;
     if (uid == null) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+      return Scaffold(
+        backgroundColor: c.canvas,
+        body: const Center(child: CircularProgressIndicator()),
       );
     }
     _ensureStreams(uid);
@@ -89,10 +91,9 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        backgroundColor: AppTheme.warmCream,
+        backgroundColor: c.canvas,
         appBar: AppBar(
-          backgroundColor:
-              isDesktop ? AppTheme.paperWhite : AppTheme.warmCream,
+          backgroundColor: isDesktop ? c.surface : c.canvas,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back_rounded),
             onPressed: () => context.canPop()
@@ -111,18 +112,18 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
                 if (snap.data != null)
                   Text(
                     snap.data!.groupName,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: AppTheme.mutedInk,
+                      color: c.mutedInk,
                     ),
                   ),
               ],
             ),
           ),
           bottom: isDesktop
-              ? const PreferredSize(
-                  preferredSize: Size.fromHeight(1),
-                  child: Divider(height: 1),
+              ? PreferredSize(
+                  preferredSize: const Size.fromHeight(1),
+                  child: Divider(height: 1, color: c.border),
                 )
               : const TabBar(
                   tabs: [
@@ -233,19 +234,20 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
   }
 
   Widget _buildDebtCard(DebtPair pair) {
+    final c = context.colors;
     final creditor = pair.creditor;
     return _PairCard(
       title: 'Ke ${creditor.fullName}',
       outstandingIdr: pair.outstandingIdr,
-      outstandingColor: AppTheme.terracotta,
+      outstandingColor: c.terracotta,
       subtitle:
           'Total tagihan ${pair.totalBilledIdr.toRupiah()} · Sudah dibayar ${pair.paidIdr.toRupiah()}',
       children: [
         if (pair.pendingIdr > 0)
           _InfoStrip(
-            color: AppTheme.butterWash,
+            color: c.butterWash,
             icon: Icons.schedule_rounded,
-            iconColor: AppTheme.honeyAmber,
+            iconColor: c.honeyAmber,
             text:
                 '${pair.pendingIdr.toRupiah()} menunggu dicek ${creditor.fullName}.',
           ),
@@ -369,9 +371,9 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
                   Text(
                     'Total utangmu ${pair.outstandingIdr.toRupiah()}. '
                     'Boleh dibayar lunas atau sebagian dulu.',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
-                      color: AppTheme.mutedInk,
+                      color: sheetCtx.colors.mutedInk,
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -424,7 +426,7 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
                           (m) => ChoiceChip(
                             label: Text(m, style: const TextStyle(fontSize: 12)),
                             selected: method == m,
-                            selectedColor: AppTheme.sageWash,
+                            selectedColor: sheetCtx.colors.sageWash,
                             onSelected: (_) => setSheet(() => method = m),
                           ),
                         )
@@ -482,11 +484,12 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
   }
 
   Widget _buildReceivableCard(DebtPair pair, String myUid) {
+    final c = context.colors;
     final debtor = pair.debtor;
     return _PairCard(
       title: 'Dari ${debtor.fullName}',
       outstandingIdr: pair.outstandingIdr,
-      outstandingColor: AppTheme.primaryEmerald,
+      outstandingColor: c.statusPaid,
       subtitle:
           'Total tagihan ${pair.totalBilledIdr.toRupiah()} · Sudah diterima ${pair.paidIdr.toRupiah()}',
       children: [
@@ -570,11 +573,12 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
       }
     }
 
+    final c = context.colors;
     return Container(
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppTheme.butterWash,
+        color: c.butterWash,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -582,7 +586,11 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
         children: [
           Text(
             'Pembayaran masuk ${payment.amountIdr.toRupiah()}',
-            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 14,
+              color: c.ink,
+            ),
           ),
           const SizedBox(height: 2),
           Text(
@@ -591,7 +599,7 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
               payment.createdAt.toIndoDateTime(),
               if (payment.note.isNotEmpty) '"${payment.note}"',
             ].join(' · '),
-            style: const TextStyle(fontSize: 12, color: AppTheme.mutedInk),
+            style: TextStyle(fontSize: 12, color: c.mutedInk),
           ),
           const SizedBox(height: 10),
           Row(
@@ -633,15 +641,16 @@ class _SummaryHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     Widget stat(String label, double value, Color color) => Expanded(
           child: Column(
             children: [
               Text(
                 label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: AppTheme.mutedInk,
+                  color: c.mutedInk,
                 ),
               ),
               const SizedBox(height: 3),
@@ -649,7 +658,7 @@ class _SummaryHeader extends StatelessWidget {
                 value.toRupiah(),
                 style: AppTypography.money(
                   fontSize: 18,
-                  color: value > 0 ? color : AppTheme.darkSlate,
+                  color: value > 0 ? color : c.ink,
                 ),
               ),
             ],
@@ -666,12 +675,12 @@ class _SummaryHeader extends StatelessWidget {
           children: [
             Row(
               children: [
-                stat('Harus Dibayar', ledger.totalIOweIdr, AppTheme.terracotta),
-                Container(width: 1, height: 34, color: AppTheme.softBorder),
+                stat('Harus Dibayar', ledger.totalIOweIdr, c.terracotta),
+                Container(width: 1, height: 34, color: c.border),
                 stat(
                   'Harus Diterima',
                   ledger.totalOwedToMeIdr,
-                  AppTheme.primaryEmerald,
+                  c.statusPaid,
                 ),
               ],
             ),
@@ -680,8 +689,8 @@ class _SummaryHeader extends StatelessWidget {
               StatusTag(
                 label:
                     '${ledger.pendingConfirmationCount} pembayaran menunggu dicek',
-                backgroundColor: AppTheme.butterWash,
-                foregroundColor: AppTheme.honeyAmber,
+                backgroundColor: c.butterWash,
+                foregroundColor: c.honeyAmber,
               ),
             ],
           ],
@@ -708,6 +717,7 @@ class _PairCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final settled = outstandingIdr <= 0.5;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -721,18 +731,18 @@ class _PairCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 15,
-                      color: AppTheme.darkSlate,
+                      color: c.ink,
                     ),
                   ),
                 ),
                 if (settled)
-                  const StatusTag(
+                  StatusTag(
                     label: 'Lunas',
-                    backgroundColor: AppTheme.sageWash,
-                    foregroundColor: AppTheme.primaryEmerald,
+                    backgroundColor: c.sageWash,
+                    foregroundColor: c.statusPaid,
                   ),
               ],
             ),
@@ -742,13 +752,13 @@ class _PairCard extends StatelessWidget {
               style: AppTypography.money(
                 fontSize: 25,
                 letterSpacing: -0.6,
-                color: settled ? AppTheme.statusPaid : outstandingColor,
+                color: settled ? c.statusPaid : outstandingColor,
               ),
             ),
             const SizedBox(height: 2),
             Text(
               subtitle,
-              style: const TextStyle(fontSize: 12, color: AppTheme.mutedInk),
+              style: TextStyle(fontSize: 12, color: c.mutedInk),
             ),
             ...children,
           ],
@@ -786,9 +796,10 @@ class _InfoStrip extends StatelessWidget {
             Expanded(
               child: Text(
                 text,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
+                  color: context.colors.ink,
                 ),
               ),
             ),
@@ -809,42 +820,46 @@ class _TransferInfo extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.only(top: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: AppTheme.warmCream,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.softBorder),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Tujuan Transfer ($ownerName)',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.mutedInk,
-                    ),
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: c.canvas,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: c.border),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Tujuan Transfer ($ownerName)',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: c.mutedInk,
                   ),
-                  Text(
-                    info,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                    ),
+                ),
+                Text(
+                  info,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: c.ink,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            TextButton(onPressed: onCopy, child: const Text('Salin')),
-          ],
-        ),
-      );
+          ),
+          TextButton(onPressed: onCopy, child: const Text('Salin')),
+        ],
+      ),
+    );
+  }
 }
 
 class _BillLinesExpansion extends StatelessWidget {
@@ -856,40 +871,46 @@ class _BillLinesExpansion extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (lines.isEmpty) return const SizedBox.shrink();
+    final c = context.colors;
     return ExpansionTile(
       tilePadding: EdgeInsets.zero,
       title: Text(
         'Rincian tagihan (${lines.length})',
-        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+        style: TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w700,
+          color: c.ink,
+        ),
       ),
       children: lines.reversed.map((line) {
         final String statusText;
         final Color statusColor;
         if (line.outstandingIdr <= 0.5) {
           statusText = 'Lunas';
-          statusColor = AppTheme.statusPaid;
+          statusColor = c.statusPaid;
         } else if (line.isPartiallyPaid) {
           statusText = 'Sisa ${line.outstandingIdr.toRupiah()}';
-          statusColor = AppTheme.honeyAmber;
+          statusColor = c.honeyAmber;
         } else {
           statusText = 'Belum dibayar';
-          statusColor = AppTheme.statusUnpaid;
+          statusColor = c.statusUnpaid;
         }
         return ListTile(
           dense: true,
           contentPadding: EdgeInsets.zero,
           title: Text(
             line.bill.title,
-            style: const TextStyle(fontWeight: FontWeight.w700),
+            style: TextStyle(fontWeight: FontWeight.w600, color: c.ink),
           ),
           subtitle: Text(
             '${line.bill.createdAt.toIndoDate()} · Bagian ${line.totalDueIdr.toRupiah()}',
+            style: TextStyle(color: c.mutedInk),
           ),
           trailing: Text(
             statusText,
             style: TextStyle(
               fontSize: 12,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               color: statusColor,
             ),
           ),
@@ -908,36 +929,42 @@ class _PaymentHistoryExpansion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return ExpansionTile(
       tilePadding: EdgeInsets.zero,
       title: Text(
         'Riwayat pembayaran (${payments.length})',
-        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+        style: TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w700,
+          color: c.ink,
+        ),
       ),
       children: payments.map((p) {
         final Color color = switch (p.status) {
-          DebtPaymentStatus.pending => AppTheme.honeyAmber,
-          DebtPaymentStatus.confirmed => AppTheme.statusPaid,
-          DebtPaymentStatus.rejected => AppTheme.statusRejected,
+          DebtPaymentStatus.pending => c.honeyAmber,
+          DebtPaymentStatus.confirmed => c.statusPaid,
+          DebtPaymentStatus.rejected => c.statusRejected,
         };
         return ListTile(
           dense: true,
           contentPadding: EdgeInsets.zero,
           title: Text(
             p.amountIdr.toRupiah(),
-            style: const TextStyle(fontWeight: FontWeight.w800),
+            style: AppTypography.money(fontSize: 13.5, color: c.ink),
           ),
           subtitle: Text(
             [
               p.createdAt.toIndoDateTime(),
               if (p.method.isNotEmpty) p.method,
             ].join(' · '),
+            style: TextStyle(color: c.mutedInk),
           ),
           trailing: Text(
             p.status.label,
             style: TextStyle(
               fontSize: 12,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               color: color,
             ),
           ),
@@ -954,21 +981,24 @@ class _CenteredMessage extends StatelessWidget {
   const _CenteredMessage({required this.icon, required this.text});
 
   @override
-  Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 48, color: AppTheme.mutedInk),
-              const SizedBox(height: 12),
-              Text(
-                text,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: AppTheme.mutedInk),
-              ),
-            ],
-          ),
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 48, color: c.mutedInk),
+            const SizedBox(height: 12),
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: c.mutedInk),
+            ),
+          ],
         ),
-      );
+      ),
+    );
+  }
 }

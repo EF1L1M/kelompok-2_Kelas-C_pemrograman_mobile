@@ -30,22 +30,23 @@ class ResponsiveLayout {
 /// glyph font ikon tertentu sehingga selalu tampil tajam di Android, Web & Windows.
 class ScannerIcon extends StatelessWidget {
   final double size;
-  final Color color;
+  final Color? color;
 
   const ScannerIcon({
     super.key,
     this.size = 20,
-    this.color = AppTheme.primaryEmerald,
+    this.color,
   });
 
   @override
   Widget build(BuildContext context) {
+    final resolvedColor = color ?? context.colors.primary;
     return SizedBox(
       width: size,
       height: size,
       child: CustomPaint(
         size: Size.square(size),
-        painter: _ScannerIconPainter(color),
+        painter: _ScannerIconPainter(resolvedColor),
       ),
     );
   }
@@ -114,12 +115,13 @@ class DesktopAuthSplitShell extends StatelessWidget {
       return formChild;
     }
 
+    final c = context.colors;
     return Row(
       children: [
         Expanded(
           flex: 5,
           child: Container(
-            color: AppTheme.primaryEmerald,
+            color: c.brandPanel,
             padding: const EdgeInsets.symmetric(horizontal: 52, vertical: 44),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -181,7 +183,7 @@ class DesktopAuthSplitShell extends StatelessWidget {
         Expanded(
           flex: 6,
           child: Container(
-            color: AppTheme.warmCream,
+            color: c.canvas,
             child: Center(child: formChild),
           ),
         ),
@@ -219,16 +221,18 @@ class DesktopAuthSplitShell extends StatelessWidget {
 
 /// Helper getaran halus (haptic) yang aman dipanggil di Mobile & Web.
 class AppHaptics {
+  static bool enabled = true;
+
   static void selection() {
-    if (!kIsWeb) HapticFeedback.selectionClick();
+    if (!kIsWeb && enabled) HapticFeedback.selectionClick();
   }
 
   static void light() {
-    if (!kIsWeb) HapticFeedback.lightImpact();
+    if (!kIsWeb && enabled) HapticFeedback.lightImpact();
   }
 
   static void medium() {
-    if (!kIsWeb) HapticFeedback.mediumImpact();
+    if (!kIsWeb && enabled) HapticFeedback.mediumImpact();
   }
 }
 
@@ -325,9 +329,9 @@ class BagiTigaKanWordmark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final baseColor = onDark ? Colors.white : AppTheme.darkSlate;
-    final accentColor =
-        onDark ? const Color(0xFF9DE6C5) : AppTheme.primaryEmerald;
+    final c = context.colors;
+    final baseColor = onDark ? Colors.white : c.ink;
+    final accentColor = onDark ? const Color(0xFF9DE6C5) : c.primary;
 
     return Text.rich(
       TextSpan(
@@ -349,13 +353,13 @@ class BagiTigaKanWordmark extends StatelessWidget {
   }
 }
 
-/// Kartu permukaan standar: putih bersih, border 1px, radius 16 simetris.
+/// Kartu permukaan standar: adaptif Terang/Gelap, border 1px, radius 16 simetris.
 class AppSurfaceCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
-  final Color color;
-  final Color borderColor;
+  final Color? color;
+  final Color? borderColor;
   final double radius;
 
   const AppSurfaceCard({
@@ -363,34 +367,37 @@ class AppSurfaceCard extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(16),
     this.onTap,
-    this.color = AppTheme.paperWhite,
-    this.borderColor = AppTheme.softBorder,
+    this.color,
+    this.borderColor,
     this.radius = 16,
   });
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+    final resolvedColor = color ?? c.surface;
+    final resolvedBorder = borderColor ?? c.border;
     final borderRadius = BorderRadius.circular(radius);
     final content = Container(
       width: double.infinity,
       padding: padding,
       decoration: BoxDecoration(
         borderRadius: borderRadius,
-        border: Border.all(color: borderColor),
+        border: Border.all(color: resolvedBorder),
       ),
       child: child,
     );
 
     if (onTap == null) {
       return Material(
-        color: color,
+        color: resolvedColor,
         borderRadius: borderRadius,
         child: content,
       );
     }
 
     return Material(
-      color: color,
+      color: resolvedColor,
       borderRadius: borderRadius,
       child: InkWell(
         borderRadius: borderRadius,
@@ -461,6 +468,7 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -470,20 +478,20 @@ class SectionHeader extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -0.25,
-                  color: AppTheme.darkSlate,
+                  color: c.ink,
                 ),
               ),
               if (subtitle != null) ...[
                 const SizedBox(height: 2),
                 Text(
                   subtitle!,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
-                    color: AppTheme.mutedInk,
+                    color: c.mutedInk,
                   ),
                 ),
               ],
@@ -518,8 +526,9 @@ class UserAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = backgroundColor ?? AppTheme.warmSand;
-    final fg = foregroundColor ?? AppTheme.darkSlate;
+    final c = context.colors;
+    final bg = backgroundColor ?? c.surfaceSubtle;
+    final fg = foregroundColor ?? c.ink;
     final trimmedUrl = photoUrl.trim();
     final fallback = Text(
       initials,
@@ -538,7 +547,7 @@ class UserAvatar extends StatelessWidget {
         decoration: BoxDecoration(
           color: bg,
           shape: BoxShape.circle,
-          border: Border.all(color: AppTheme.softBorder, width: 1),
+          border: Border.all(color: c.border, width: 1),
         ),
         alignment: Alignment.center,
         child: fallback,
@@ -566,14 +575,14 @@ class UserAvatar extends StatelessWidget {
 
 /// Garis perforasi tipis — digunakan khusus pada rincian struk/tagihan.
 class DashedDivider extends StatelessWidget {
-  final Color color;
+  final Color? color;
   final double height;
   final double dashWidth;
   final double dashSpace;
 
   const DashedDivider({
     super.key,
-    this.color = AppTheme.softBorder,
+    this.color,
     this.height = 1,
     this.dashWidth = 5,
     this.dashSpace = 4,
@@ -581,11 +590,12 @@ class DashedDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final resolvedColor = color ?? context.colors.border;
     return LayoutBuilder(
       builder: (context, constraints) {
         final totalWidth = constraints.constrainWidth();
         if (!totalWidth.isFinite || totalWidth <= 0) {
-          return Divider(height: height, color: color);
+          return Divider(height: height, color: resolvedColor);
         }
         final count = (totalWidth / (dashWidth + dashSpace)).floor();
         return Row(
@@ -595,7 +605,9 @@ class DashedDivider extends StatelessWidget {
             (_) => SizedBox(
               width: dashWidth,
               height: height,
-              child: DecoratedBox(decoration: BoxDecoration(color: color)),
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: resolvedColor),
+              ),
             ),
           ),
         );
@@ -608,29 +620,30 @@ class DashedDivider extends StatelessWidget {
 class CircularProgressRing extends StatelessWidget {
   final double progress;
   final double size;
-  final Color color;
-  final Color trackColor;
+  final Color? color;
+  final Color? trackColor;
   final String centerText;
 
   const CircularProgressRing({
     super.key,
     required this.progress,
     this.size = 52,
-    this.color = AppTheme.primaryEmerald,
-    this.trackColor = AppTheme.warmSand,
+    this.color,
+    this.trackColor,
     required this.centerText,
   });
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return SizedBox(
       width: size,
       height: size,
       child: CustomPaint(
         painter: _ThinRingPainter(
           progress: progress.clamp(0.0, 1.0),
-          color: color,
-          trackColor: trackColor,
+          color: color ?? c.primary,
+          trackColor: trackColor ?? c.surfaceSubtle,
         ),
         child: Center(
           child: Text(
@@ -638,7 +651,7 @@ class CircularProgressRing extends StatelessWidget {
             style: AppTypography.money(
               fontSize: size * 0.25,
               fontWeight: FontWeight.w700,
-              color: AppTheme.darkSlate,
+              color: c.ink,
             ),
           ),
         ),
@@ -710,6 +723,7 @@ class EmptyStateView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
       child: Column(
@@ -719,28 +733,28 @@ class EmptyStateView extends StatelessWidget {
             width: 52,
             height: 52,
             decoration: BoxDecoration(
-              color: AppTheme.warmSand,
+              color: c.surfaceSubtle,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: Icon(icon, size: 24, color: AppTheme.mutedInk),
+            child: Icon(icon, size: 24, color: c.mutedInk),
           ),
           const SizedBox(height: 14),
           Text(
             title,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15.5,
               fontWeight: FontWeight.w700,
-              color: AppTheme.darkSlate,
+              color: c.ink,
             ),
           ),
           const SizedBox(height: 6),
           Text(
             subtitle,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13.5,
-              color: AppTheme.mutedInk,
+              color: c.mutedInk,
               height: 1.45,
             ),
           ),
@@ -792,12 +806,13 @@ class _SkeletonBoxState extends State<SkeletonBox>
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
         final color = Color.lerp(
-          AppTheme.warmSand,
-          const Color(0xFFE5E2DA),
+          c.surfaceSubtle,
+          c.border,
           _controller.value,
         );
         return Container(

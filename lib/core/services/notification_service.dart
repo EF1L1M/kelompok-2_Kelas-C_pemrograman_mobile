@@ -54,6 +54,10 @@ class NotificationService {
 
   bool _isInitialized = false;
 
+  /// Diatur dari halaman Pengaturan — jika false, banner mengambang tidak
+  /// ditampilkan namun semua notifikasi tetap masuk ke Kotak Masuk.
+  bool bannersEnabled = true;
+
   Future<void> initialize() async {
     if (_isInitialized) return;
     _isInitialized = true;
@@ -77,6 +81,7 @@ class NotificationService {
     required String billId,
     required String type,
   }) async {
+    if (!bannersEnabled) return;
     if (!_isInitialized) {
       await initialize();
     }

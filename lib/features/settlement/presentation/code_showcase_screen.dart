@@ -8,8 +8,9 @@ class CodeShowcaseScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Scaffold(
-      backgroundColor: AppTheme.warmCream,
+      backgroundColor: c.canvas,
       appBar: AppBar(
         leading: IconButton(
           tooltip: 'Kembali',
@@ -31,13 +32,13 @@ class CodeShowcaseScreen extends StatelessWidget {
       ),
       body: CustomScrollView(
         slivers: [
-          const SliverToBoxAdapter(
+          SliverToBoxAdapter(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(18, 8, 18, 12),
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
               child: Text(
                 'Ringkasan keterlacakan kode aktual BagiTigaKan (Firebase Auth, Cloud Firestore, Isolate, StreamTransformer & RBAC 2 Lapis).',
                 style: TextStyle(
-                  color: AppTheme.mutedInk,
+                  color: c.mutedInk,
                   fontSize: 13,
                   height: 1.45,
                 ),
@@ -152,19 +153,8 @@ class _ShowcaseSectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppTheme.paperWhite,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppTheme.warmSand),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.darkSlate.withValues(alpha: 0.04),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
+    final c = context.colors;
+    return AppSurfaceCard(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -176,15 +166,15 @@ class _ShowcaseSectionCard extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
-                    color: AppTheme.sageWash,
+                    color: c.sageWash,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
                     memberBadge,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.primaryEmerald,
+                      fontWeight: FontWeight.w700,
+                      color: c.primary,
                     ),
                   ),
                 ),
@@ -192,17 +182,17 @@ class _ShowcaseSectionCard extends StatelessWidget {
               const SizedBox(width: 6),
               IconButton(
                 tooltip: 'Salin Cuplikan Kode',
-                icon: const Icon(
+                icon: Icon(
                   Icons.copy_rounded,
                   size: 18,
-                  color: AppTheme.mutedInk,
+                  color: c.mutedInk,
                 ),
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: codeSnippet));
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Cuplikan kode disalin ke clipboard.'),
-                      backgroundColor: AppTheme.primaryEmerald,
+                    SnackBar(
+                      content: const Text('Cuplikan kode disalin ke clipboard.'),
+                      backgroundColor: c.primaryButton,
                     ),
                   );
                 },
@@ -212,19 +202,19 @@ class _ShowcaseSectionCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15.5,
-              fontWeight: FontWeight.w900,
-              color: AppTheme.darkSlate,
+              fontWeight: FontWeight.w700,
+              color: c.ink,
               letterSpacing: -0.2,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             'File: $filePath',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11.5,
-              color: AppTheme.mutedInk,
+              color: c.mutedInk,
               fontFamily: 'monospace',
             ),
           ),
@@ -233,13 +223,13 @@ class _ShowcaseSectionCard extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
-              color: AppTheme.deepForest,
+              color: c.brandPanel,
               borderRadius: BorderRadius.circular(14),
             ),
             child: SelectableText(
               codeSnippet,
               style: const TextStyle(
-                color: AppTheme.warmCream,
+                color: Color(0xFFF1F5F3),
                 fontSize: 11.5,
                 fontFamily: 'monospace',
                 height: 1.48,

@@ -133,7 +133,7 @@ class _AuthActionScreenState extends State<AuthActionScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(_friendlyActionError(e)),
-          backgroundColor: AppTheme.statusRejected,
+          backgroundColor: context.colors.statusRejected,
         ),
       );
     } catch (e) {
@@ -147,7 +147,7 @@ class _AuthActionScreenState extends State<AuthActionScreen>
               fallback: 'Gagal menyimpan kata sandi baru. Coba lagi sebentar ya.',
             ),
           ),
-          backgroundColor: AppTheme.statusRejected,
+          backgroundColor: context.colors.statusRejected,
         ),
       );
     }
@@ -155,11 +155,12 @@ class _AuthActionScreenState extends State<AuthActionScreen>
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final bool isResetMode = widget.mode == 'resetPassword';
     final authState = context.watch<AuthCubit>().state;
 
     return Scaffold(
-      backgroundColor: AppTheme.warmCream,
+      backgroundColor: c.canvas,
       body: DesktopAuthSplitShell(
         formChild: SafeArea(
           child: Center(
@@ -168,45 +169,48 @@ class _AuthActionScreenState extends State<AuthActionScreen>
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Row(
-                    children: [
-                      BagiTigaKanLogo(size: 32),
-                      SizedBox(width: 10),
-                      BagiTigaKanWordmark(fontSize: 18),
-                    ],
-                  ),
-                  const SizedBox(height: 28),
-                  _buildBodyContent(
-                    isResetMode: isResetMode,
-                    isSignedInVerified: authState is AuthAuthenticated,
-                  ),
-                ],
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Row(
+                      children: [
+                        BagiTigaKanLogo(size: 32),
+                        SizedBox(width: 10),
+                        BagiTigaKanWordmark(fontSize: 18),
+                      ],
+                    ),
+                    const SizedBox(height: 28),
+                    _buildBodyContent(
+                      context,
+                      isResetMode: isResetMode,
+                      isSignedInVerified: authState is AuthAuthenticated,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ),
-      ),
     );
   }
 
-  Widget _buildBodyContent({
+  Widget _buildBodyContent(
+    BuildContext context, {
     required bool isResetMode,
     required bool isSignedInVerified,
   }) {
+    final c = context.colors;
     if (_isLoading) {
       return AppSurfaceCard(
         padding: const EdgeInsets.all(24),
         child: Column(
           children: [
-            const SizedBox(
+            SizedBox(
               width: 24,
               height: 24,
               child: CircularProgressIndicator(
                 strokeWidth: 2.4,
-                color: AppTheme.primaryEmerald,
+                color: c.primary,
               ),
             ),
             const SizedBox(height: 16),
@@ -215,10 +219,10 @@ class _AuthActionScreenState extends State<AuthActionScreen>
                   ? 'Memeriksa tautan atur ulang kata sandi...'
                   : 'Memverifikasi alamat emailmu...',
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14.5,
                 fontWeight: FontWeight.w600,
-                color: AppTheme.darkSlate,
+                color: c.ink,
               ),
             ),
           ],
@@ -238,31 +242,31 @@ class _AuthActionScreenState extends State<AuthActionScreen>
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: AppTheme.apricotWash,
+                  color: c.apricotWash,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.link_off_rounded,
                   size: 22,
-                  color: AppTheme.statusRejected,
+                  color: c.statusRejected,
                 ),
               ),
             ),
             const SizedBox(height: 14),
-            const Text(
+            Text(
               'Tautan Tidak Berlaku',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: AppTheme.darkSlate,
+                color: c.ink,
               ),
             ),
             const SizedBox(height: 6),
             Text(
               _errorMessage!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13.5,
-                color: AppTheme.mutedInk,
+                color: c.mutedInk,
                 height: 1.5,
               ),
             ),
@@ -291,25 +295,23 @@ class _AuthActionScreenState extends State<AuthActionScreen>
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: AppTheme.sageWash,
+                  color: c.sageWash,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.check_circle_outline_rounded,
                   size: 24,
-                  color: AppTheme.primaryEmerald,
+                  color: c.primary,
                 ),
               ),
             ),
             const SizedBox(height: 14),
             Text(
-              isResetMode
-                  ? 'Kata Sandi Diperbarui'
-                  : 'Email Terverifikasi',
-              style: const TextStyle(
+              isResetMode ? 'Kata Sandi Diperbarui' : 'Email Terverifikasi',
+              style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: AppTheme.darkSlate,
+                color: c.ink,
               ),
             ),
             const SizedBox(height: 6),
@@ -317,9 +319,9 @@ class _AuthActionScreenState extends State<AuthActionScreen>
               isResetMode
                   ? 'Kata sandi barumu sudah tersimpan. Silakan masuk dengan kata sandi baru.'
                   : 'Akun BagiTigaKan kamu sudah aktif dan siap digunakan.',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13.5,
-                color: AppTheme.mutedInk,
+                color: c.mutedInk,
                 height: 1.5,
               ),
             ),
@@ -342,12 +344,12 @@ class _AuthActionScreenState extends State<AuthActionScreen>
     final report = evaluatePasswordStrength(_newPasswordCtrl.text);
     final hasInput = _newPasswordCtrl.text.isNotEmpty;
     final Color barColor = !hasInput
-        ? AppTheme.softBorder
+        ? c.border
         : switch (report.score) {
-            <= 1 => AppTheme.statusRejected,
-            2 => AppTheme.honeyAmber,
-            3 => AppTheme.secondaryTeal,
-            _ => AppTheme.primaryEmerald,
+            <= 1 => c.statusRejected,
+            2 => c.statusPending,
+            3 => c.secondary,
+            _ => c.primary,
           };
 
     return Form(
@@ -355,29 +357,29 @@ class _AuthActionScreenState extends State<AuthActionScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
+          Text(
             'Atur Ulang Kata Sandi',
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.5,
-              color: AppTheme.darkSlate,
+              color: c.ink,
             ),
           ),
           if (_resetEmail != null && _resetEmail!.isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(
               _resetEmail!,
-              style: const TextStyle(fontSize: 13.5, color: AppTheme.mutedInk),
+              style: TextStyle(fontSize: 13.5, color: c.mutedInk),
             ),
           ],
           const SizedBox(height: 20),
-          const Text(
+          Text(
             'Kata Sandi Baru',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: AppTheme.darkSlate,
+              color: c.ink,
             ),
           ),
           const SizedBox(height: 6),
@@ -394,7 +396,7 @@ class _AuthActionScreenState extends State<AuthActionScreen>
                       ? Icons.visibility_off_outlined
                       : Icons.visibility_outlined,
                   size: 20,
-                  color: AppTheme.mutedInk,
+                  color: c.mutedInk,
                 ),
                 onPressed: () =>
                     setState(() => _obscurePassword = !_obscurePassword),
@@ -410,9 +412,9 @@ class _AuthActionScreenState extends State<AuthActionScreen>
               children: [
                 Row(
                   children: [
-                    const Text(
+                    Text(
                       'Kekuatan Sandi',
-                      style: TextStyle(fontSize: 12, color: AppTheme.mutedInk),
+                      style: TextStyle(fontSize: 12, color: c.mutedInk),
                     ),
                     const Spacer(),
                     Text(
@@ -420,7 +422,7 @@ class _AuthActionScreenState extends State<AuthActionScreen>
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: hasInput ? barColor : AppTheme.mutedInk,
+                        color: hasInput ? barColor : c.mutedInk,
                       ),
                     ),
                   ],
@@ -434,7 +436,7 @@ class _AuthActionScreenState extends State<AuthActionScreen>
                         height: 4,
                         margin: EdgeInsets.only(right: i < 3 ? 5 : 0),
                         decoration: BoxDecoration(
-                          color: active ? barColor : AppTheme.warmSand,
+                          color: active ? barColor : c.surfaceSubtle,
                           borderRadius: BorderRadius.circular(4),
                         ),
                       ),
@@ -445,12 +447,12 @@ class _AuthActionScreenState extends State<AuthActionScreen>
             ),
           ),
           const SizedBox(height: 14),
-          const Text(
+          Text(
             'Konfirmasi Kata Sandi Baru',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: AppTheme.darkSlate,
+              color: c.ink,
             ),
           ),
           const SizedBox(height: 6),
@@ -475,7 +477,7 @@ class _AuthActionScreenState extends State<AuthActionScreen>
                       ? Icons.visibility_off_outlined
                       : Icons.visibility_outlined,
                   size: 20,
-                  color: AppTheme.mutedInk,
+                  color: c.mutedInk,
                 ),
                 onPressed: () =>
                     setState(() => _obscureConfirm = !_obscureConfirm),

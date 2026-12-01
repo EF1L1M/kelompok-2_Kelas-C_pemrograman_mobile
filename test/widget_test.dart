@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_split_bill/core/exceptions/auth_exception.dart';
 import 'package:smart_split_bill/core/extensions/format_extensions.dart';
+import 'package:smart_split_bill/core/services/notification_service.dart';
 import 'package:smart_split_bill/core/theme/app_theme.dart';
 import 'package:smart_split_bill/core/utils/form_validator_mixin.dart';
 import 'package:smart_split_bill/core/widgets/app_components.dart';
+import 'package:smart_split_bill/features/settings/cubit/app_settings_cubit.dart';
+import 'package:smart_split_bill/features/settings/presentation/legal_document_screen.dart';
 import 'package:smart_split_bill/features/settlement/presentation/code_showcase_screen.dart';
 import 'package:smart_split_bill/features/split_bill/cubit/bill_split_cubit.dart';
 import 'package:smart_split_bill/features/split_bill/cubit/bill_state.dart';
@@ -639,6 +643,93 @@ void main() {
           ),
           contains('koneksi internetmu'),
         );
+      },
+    );
+  });
+
+  group('Pengaturan, Mode Gelap & Dokumen Legal', () {
+    test(
+      'AppSettingsCubit menyimpan & memuat ulang tema, mata uang, AI OCR, banner, dan haptic',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final cubit = AppSettingsCubit();
+        await cubit.load();
+
+        expect(cubit.state.themeMode, ThemeMode.system);
+        expect(cubit.state.defaultCurrency, 'IDR');
+        expect(cubit.state.enableAiReceiptScan, isTrue);
+        expect(cubit.state.enableInAppBanner, isTrue);
+        expect(cubit.state.enableHaptics, isTrue);
+
+        await cubit.setThemeMode(ThemeMode.dark);
+        await cubit.setDefaultCurrency('USD');
+        await cubit.setEnableAiReceiptScan(false);
+        await cubit.setEnableInAppBanner(false);
+        await cubit.setEnableHaptics(false);
+
+        expect(AppHaptics.enabled, isFalse);
+        expect(NotificationService.instance.bannersEnabled, isFalse);
+
+        // Pastikan tersimpan ke SharedPreferences saat aplikasi dibuka ulang
+        final reloaded = AppSettingsCubit();
+        await reloaded.load();
+        expect(reloaded.state.themeMode, ThemeMode.dark);
+        expect(reloaded.state.defaultCurrency, 'USD');
+        expect(reloaded.state.enableAiReceiptScan, isFalse);
+        expect(reloaded.state.enableInAppBanner, isFalse);
+        expect(reloaded.state.enableHaptics, isFalse);
+
+        // Kembalikan state global agar tidak memengaruhi test lain
+        await reloaded.setEnableInAppBanner(true);
+        await reloaded.setEnableHaptics(true);
+        await cubit.close();
+        await reloaded.close();
+      },
+    );
+
+    test('AppTheme lightTheme & darkTheme menyediakan AppPalette berbeda', () {
+      final lightPalette = AppTheme.lightTheme.extension<AppPalette>();
+      final darkPalette = AppTheme.darkTheme.extension<AppPalette>();
+      expect(lightPalette, isNotNull);
+      expect(darkPalette, isNotNull);
+      expect(lightPalette!.canvas, isNot(darkPalette!.canvas));
+      expect(lightPalette.surface, isNot(darkPalette.surface));
+      expect(lightPalette.ink, isNot(darkPalette.ink));
+    });
+
+    testWidgets(
+      'LegalDocumentScreen menampilkan Kebijakan Privasi & Syarat Ketentuan di Mode Gelap',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            darkTheme: AppTheme.darkTheme,
+            themeMode: ThemeMode.dark,
+            home: const LegalDocumentScreen(type: LegalDocumentType.privacy),
+          ),
+        );
+        expect(find.text('Kebijakan Privasi'), findsWidgets);
+        await tester.scrollUntilVisible(
+          find.textContaining('dukungan@bagitigakan.app'),
+          300,
+        );
+        expect(find.textContaining('dukungan@bagitigakan.app'), findsOneWidget);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            key: const ValueKey('terms_app'),
+            theme: AppTheme.lightTheme,
+            darkTheme: AppTheme.darkTheme,
+            themeMode: ThemeMode.dark,
+            home: const LegalDocumentScreen(type: LegalDocumentType.terms),
+          ),
+        );
+        expect(find.text('Syarat & Ketentuan'), findsWidgets);
+        await tester.scrollUntilVisible(
+          find.textContaining('Bukan Lembaga Keuangan'),
+          200,
+        );
+        expect(find.textContaining('Bukan Lembaga Keuangan'), findsOneWidget);
       },
     );
   });

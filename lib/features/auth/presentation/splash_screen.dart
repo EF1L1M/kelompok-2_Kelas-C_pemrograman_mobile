@@ -47,37 +47,38 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return BlocListener<AuthCubit, AuthState>(
       listener: (context, state) => _tryNavigate(state),
-      child: const Scaffold(
-        backgroundColor: AppTheme.warmCream,
+      child: Scaffold(
+        backgroundColor: c.canvas,
         body: SafeArea(
           child: Center(
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 32),
+              padding: const EdgeInsets.symmetric(horizontal: 32),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  BagiTigaKanLogo(size: 64),
-                  SizedBox(height: 18),
-                  BagiTigaKanWordmark(fontSize: 26),
-                  SizedBox(height: 6),
+                  const BagiTigaKanLogo(size: 64),
+                  const SizedBox(height: 18),
+                  const BagiTigaKanWordmark(fontSize: 26),
+                  const SizedBox(height: 6),
                   Text(
                     'Patungan bareng teman, adil sampai rupiah terakhir.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: AppTheme.mutedInk,
+                      color: c.mutedInk,
                       fontSize: 13.5,
                       height: 1.45,
                     ),
                   ),
-                  SizedBox(height: 32),
+                  const SizedBox(height: 32),
                   SizedBox(
                     width: 22,
                     height: 22,
                     child: CircularProgressIndicator(
                       strokeWidth: 2.2,
-                      color: AppTheme.primaryEmerald,
+                      color: c.primary,
                     ),
                   ),
                 ],

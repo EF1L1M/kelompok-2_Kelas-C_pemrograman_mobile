@@ -11,6 +11,7 @@ import 'core/theme/app_theme.dart';
 import 'features/auth/cubit/auth_cubit.dart';
 import 'features/auth/cubit/auth_state.dart';
 import 'features/groups/cubit/group_cubit.dart';
+import 'features/settings/cubit/app_settings_cubit.dart';
 import 'repositories/auth_repository.dart';
 import 'repositories/bill_settlement_repository.dart';
 import 'repositories/debt_ledger_repository.dart';
@@ -34,19 +35,28 @@ Future<void> main() async {
   // 2. Inisialisasi dispatcher banner notifikasi in-app (foreground)
   await NotificationService.instance.initialize();
 
-  // 3. Muat preferensi onboarding lokal sebelum merender aplikasi
+  // 3. Muat preferensi onboarding & pengaturan tema lokal sebelum render pertama
   final authRepository = AuthRepository();
   await authRepository.loadPreferences();
+  final settingsCubit = AppSettingsCubit();
+  await settingsCubit.load();
 
-  runApp(SmartSplitBillApp(authRepository: authRepository));
+  runApp(
+    SmartSplitBillApp(
+      authRepository: authRepository,
+      settingsCubit: settingsCubit,
+    ),
+  );
 }
 
 class SmartSplitBillApp extends StatefulWidget {
   final AuthRepository authRepository;
+  final AppSettingsCubit settingsCubit;
 
   const SmartSplitBillApp({
     super.key,
     required this.authRepository,
+    required this.settingsCubit,
   });
 
   @override
@@ -188,13 +198,18 @@ class _SmartSplitBillAppState extends State<SmartSplitBillApp> {
         providers: [
           BlocProvider.value(value: _authCubit),
           BlocProvider.value(value: _groupCubit),
+          BlocProvider.value(value: widget.settingsCubit),
         ],
-        child: MaterialApp.router(
-          title: 'BagiTigaKan',
-          debugShowCheckedModeBanner: false,
-          scaffoldMessengerKey: _scaffoldMessengerKey,
-          theme: AppTheme.lightTheme,
-          routerConfig: _router,
+        child: BlocBuilder<AppSettingsCubit, AppSettingsState>(
+          builder: (context, settingsState) => MaterialApp.router(
+            title: 'BagiTigaKan',
+            debugShowCheckedModeBanner: false,
+            scaffoldMessengerKey: _scaffoldMessengerKey,
+            theme: AppTheme.lightTheme,
+            darkTheme: AppTheme.darkTheme,
+            themeMode: settingsState.themeMode,
+            routerConfig: _router,
+          ),
         ),
       ),
     );

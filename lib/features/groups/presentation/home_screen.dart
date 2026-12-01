@@ -1,10 +1,8 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/extensions/format_extensions.dart';
-import '../../../core/firebase/firebase_config.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/form_validator_mixin.dart';
 import '../../../core/widgets/app_components.dart';
@@ -33,14 +31,15 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final authState = context.watch<AuthCubit>().state;
     final currentUser =
         authState is AuthAuthenticated ? authState.user : null;
 
     if (currentUser == null) {
-      return const Scaffold(
-        backgroundColor: AppTheme.warmCream,
-        body: SafeArea(
+      return Scaffold(
+        backgroundColor: c.canvas,
+        body: const SafeArea(
           child: Padding(
             padding: EdgeInsets.all(20),
             child: SkeletonCardList(count: 4, cardHeight: 92),
@@ -52,12 +51,13 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
     return BlocConsumer<GroupCubit, GroupDashboardState>(
       listener: (context, state) {
         if (state.feedbackMessage != null) {
+          final palette = context.colors;
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(state.feedbackMessage!),
               backgroundColor: state.isErrorFeedback
-                  ? AppTheme.statusRejected
-                  : AppTheme.primaryEmerald,
+                  ? palette.statusRejected
+                  : palette.primaryButton,
             ),
           );
         }
@@ -76,7 +76,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
         final hPad = ResponsiveLayout.horizontalPadding(context);
 
         return Scaffold(
-          backgroundColor: AppTheme.warmCream,
+          backgroundColor: c.canvas,
           body: SafeArea(
             child: isDesktop
                 ? _buildDesktopBody(
@@ -89,7 +89,6 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                   )
                 : CustomScrollView(
                     slivers: [
-                      // 1. Header Ramping & Tenang
                       SliverToBoxAdapter(
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
@@ -100,24 +99,21 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                           ),
                         ),
                       ),
-
-                      // 2. Kartu Ringkasan Saldo (Editorial & Tabular)
                       SliverToBoxAdapter(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: _buildBalanceCard(groupState.overallBalance),
+                          child: _buildBalanceCard(
+                            context,
+                            groupState.overallBalance,
+                          ),
                         ),
                       ),
-
-                      // 3. Aksi Cepat (Buat Grup & Gabung Kode)
                       SliverToBoxAdapter(
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
                           child: _buildQuickActionsRow(context),
                         ),
                       ),
-
-                      // 4. Perlu Perhatian (Horizontal Strip Rapi)
                       if (actionableBills.isNotEmpty)
                         SliverToBoxAdapter(
                           child: Column(
@@ -130,8 +126,8 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                                   title: 'Perlu Perhatian',
                                   trailing: StatusTag(
                                     label: '${actionableBills.length} tagihan',
-                                    backgroundColor: AppTheme.warmSand,
-                                    foregroundColor: AppTheme.darkSlate,
+                                    backgroundColor: c.surfaceSubtle,
+                                    foregroundColor: c.ink,
                                   ),
                                 ),
                               ),
@@ -157,16 +153,12 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                             ],
                           ),
                         ),
-
-                      // 5. Header & Pencarian Daftar Grup
                       SliverToBoxAdapter(
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(20, 24, 20, 10),
-                          child: _buildGroupListHeader(groupState),
+                          child: _buildGroupListHeader(context, groupState),
                         ),
                       ),
-
-                      // 6. Daftar Grup
                       if (filteredGroups.isEmpty)
                         SliverToBoxAdapter(
                           child: _buildEmptyGroupsView(groupState),
@@ -213,17 +205,17 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
     required List<GroupModel> filteredGroups,
     required double hPad,
   }) {
+    final c = context.colors;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final int gridCols = screenWidth >= 1420 ? 3 : 2;
 
     return Column(
       children: [
-        // Top bar penuh dengan border bawah halus
         Container(
           padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 14),
-          decoration: const BoxDecoration(
-            color: AppTheme.paperWhite,
-            border: Border(bottom: BorderSide(color: AppTheme.softBorder)),
+          decoration: BoxDecoration(
+            color: c.surface,
+            border: Border(bottom: BorderSide(color: c.border)),
           ),
           child: Row(
             children: [
@@ -235,19 +227,33 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                 context,
                 groupState.unreadNotifCount,
               ),
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip: 'Pengaturan',
+                style: IconButton.styleFrom(
+                  backgroundColor: c.canvas,
+                  foregroundColor: c.ink,
+                  side: BorderSide(color: c.border),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () => context.push('/settings'),
+                icon: const Icon(Icons.settings_outlined, size: 20),
+              ),
               const SizedBox(width: 10),
               InkWell(
                 borderRadius: BorderRadius.circular(12),
-                onTap: () => _showProfileSheet(context, currentUser),
+                onTap: () => context.push('/settings'),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: AppTheme.warmCream,
+                    color: c.canvas,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppTheme.softBorder),
+                    border: Border.all(color: c.border),
                   ),
                   child: Row(
                     children: [
@@ -260,17 +266,17 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                       const SizedBox(width: 8),
                       Text(
                         currentUser.fullName,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w600,
-                          color: AppTheme.darkSlate,
+                          color: c.ink,
                         ),
                       ),
                       const SizedBox(width: 4),
-                      const Icon(
-                        Icons.keyboard_arrow_down_rounded,
+                      Icon(
+                        Icons.chevron_right_rounded,
                         size: 18,
-                        color: AppTheme.mutedInk,
+                        color: c.mutedInk,
                       ),
                     ],
                   ),
@@ -279,14 +285,12 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
             ],
           ),
         ),
-        // Konten utama 2 kolom penuh
         Expanded(
           child: Padding(
             padding: EdgeInsets.fromLTRB(hPad, 24, hPad, 0),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Kolom kiri (Saldo, Aksi Cepat, Perlu Perhatian)
                 SizedBox(
                   width: 356,
                   child: SingleChildScrollView(
@@ -294,7 +298,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _buildBalanceCard(groupState.overallBalance),
+                        _buildBalanceCard(context, groupState.overallBalance),
                         const SizedBox(height: 12),
                         _buildQuickActionsRow(context),
                         if (actionableBills.isNotEmpty) ...[
@@ -303,8 +307,8 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                             title: 'Perlu Perhatian',
                             trailing: StatusTag(
                               label: '${actionableBills.length} tagihan',
-                              backgroundColor: AppTheme.warmSand,
-                              foregroundColor: AppTheme.darkSlate,
+                              backgroundColor: c.surfaceSubtle,
+                              foregroundColor: c.ink,
                             ),
                           ),
                           const SizedBox(height: 10),
@@ -323,12 +327,15 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                   ),
                 ),
                 const SizedBox(width: 28),
-                // Kolom kanan (Daftar Grup Multi-Kolom)
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _buildGroupListHeader(groupState, compactDesktop: true),
+                      _buildGroupListHeader(
+                        context,
+                        groupState,
+                        compactDesktop: true,
+                      ),
                       const SizedBox(height: 14),
                       Expanded(
                         child: filteredGroups.isEmpty
@@ -400,19 +407,21 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
   }
 
   Widget _buildGroupListHeader(
+    BuildContext context,
     GroupDashboardState groupState, {
     bool compactDesktop = false,
   }) {
+    final c = context.colors;
     final searchField = TextField(
       controller: _searchCtrl,
       onChanged: (val) => setState(() => _searchQuery = val),
       decoration: InputDecoration(
         hintText: 'Cari nama grup atau kode...',
         isDense: true,
-        prefixIcon: const Icon(
+        prefixIcon: Icon(
           Icons.search_rounded,
           size: 20,
-          color: AppTheme.mutedInk,
+          color: c.mutedInk,
         ),
         suffixIcon: _searchQuery.isNotEmpty
             ? IconButton(
@@ -431,11 +440,11 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
         children: [
           Text(
             'Grup Patungan (${groupState.groups.length})',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.35,
-              color: AppTheme.darkSlate,
+              color: c.ink,
             ),
           ),
           const Spacer(),
@@ -472,15 +481,16 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
   }
 
   Widget _buildNotificationIconButton(BuildContext context, int unreadCount) {
+    final c = context.colors;
     return Stack(
       clipBehavior: Clip.none,
       children: [
         IconButton(
           tooltip: 'Notifikasi',
           style: IconButton.styleFrom(
-            backgroundColor: AppTheme.paperWhite,
-            foregroundColor: AppTheme.darkSlate,
-            side: const BorderSide(color: AppTheme.softBorder),
+            backgroundColor: c.surface,
+            foregroundColor: c.ink,
+            side: BorderSide(color: c.border),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
@@ -498,9 +508,9 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                 vertical: 2,
               ),
               decoration: BoxDecoration(
-                color: AppTheme.terracotta,
+                color: c.terracotta,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppTheme.warmCream, width: 1.5),
+                border: Border.all(color: c.canvas, width: 1.5),
               ),
               child: Text(
                 unreadCount > 99 ? '99+' : '$unreadCount',
@@ -521,13 +531,14 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
     AppUser activeUser,
     int unreadCount,
   ) {
+    final c = context.colors;
     final firstName = activeUser.fullName.trim().split(RegExp(r'\s+')).first;
 
     return Row(
       children: [
         InkWell(
           borderRadius: BorderRadius.circular(12),
-          onTap: () => _showProfileSheet(context, activeUser),
+          onTap: () => context.push('/settings'),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
             child: Row(
@@ -543,11 +554,11 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                   children: [
                     Text(
                       firstName,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.3,
-                        color: AppTheme.darkSlate,
+                        color: c.ink,
                       ),
                     ),
                     const BagiTigaKanWordmark(fontSize: 12),
@@ -558,67 +569,27 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
           ),
         ),
         const Spacer(),
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            IconButton(
-              tooltip: 'Notifikasi',
-              style: IconButton.styleFrom(
-                backgroundColor: AppTheme.paperWhite,
-                foregroundColor: AppTheme.darkSlate,
-                side: const BorderSide(color: AppTheme.softBorder),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              onPressed: () => context.push('/notifications'),
-              icon: const Icon(Icons.notifications_none_rounded, size: 21),
-            ),
-            if (unreadCount > 0)
-              Positioned(
-                right: -2,
-                top: -2,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 5.5,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppTheme.terracotta,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppTheme.warmCream, width: 1.5),
-                  ),
-                  child: Text(
-                    unreadCount > 99 ? '99+' : '$unreadCount',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
+        _buildNotificationIconButton(context, unreadCount),
         const SizedBox(width: 8),
         IconButton(
-          tooltip: 'Profil & Akun',
+          tooltip: 'Pengaturan',
           style: IconButton.styleFrom(
-            backgroundColor: AppTheme.paperWhite,
-            foregroundColor: AppTheme.darkSlate,
-            side: const BorderSide(color: AppTheme.softBorder),
+            backgroundColor: c.surface,
+            foregroundColor: c.ink,
+            side: BorderSide(color: c.border),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
           ),
-          onPressed: () => _showProfileSheet(context, activeUser),
-          icon: const Icon(Icons.tune_rounded, size: 20),
+          onPressed: () => context.push('/settings'),
+          icon: const Icon(Icons.settings_outlined, size: 20),
         ),
       ],
     );
   }
 
-  Widget _buildBalanceCard(UserBalanceSummary balance) {
+  Widget _buildBalanceCard(BuildContext context, UserBalanceSummary balance) {
+    final c = context.colors;
     final net = balance.netBalanceIdr;
     final isPositive = net > 0;
     final isNegative = net < 0;
@@ -627,11 +598,11 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
         ? 'Harus Diterima'
         : (isNegative ? 'Harus Dibayar' : 'Semua Lunas');
     final Color statusBg = isPositive
-        ? AppTheme.sageWash
-        : (isNegative ? AppTheme.apricotWash : AppTheme.warmSand);
+        ? c.sageWash
+        : (isNegative ? c.apricotWash : c.surfaceSubtle);
     final Color statusFg = isPositive
-        ? AppTheme.primaryEmerald
-        : (isNegative ? AppTheme.terracotta : AppTheme.mutedInk);
+        ? c.statusPaid
+        : (isNegative ? c.terracotta : c.mutedInk);
 
     return AppSurfaceCard(
       padding: const EdgeInsets.all(18),
@@ -641,12 +612,12 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'Ringkasan Saldo',
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w500,
-                  color: AppTheme.mutedInk,
+                  color: c.mutedInk,
                 ),
               ),
               StatusTag(
@@ -663,7 +634,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
               fontSize: 30,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.9,
-              color: isNegative ? AppTheme.terracotta : AppTheme.darkSlate,
+              color: isNegative ? c.terracotta : c.ink,
             ),
           ),
           const Padding(
@@ -676,11 +647,11 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Harus Dibayar',
                       style: TextStyle(
                         fontSize: 12,
-                        color: AppTheme.mutedInk,
+                        color: c.mutedInk,
                       ),
                     ),
                     const SizedBox(height: 3),
@@ -688,9 +659,8 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                       balance.totalYouOweIdr.toRupiah(),
                       style: AppTypography.money(
                         fontSize: 15.5,
-                        color: balance.totalYouOweIdr > 0
-                            ? AppTheme.terracotta
-                            : AppTheme.darkSlate,
+                        color:
+                            balance.totalYouOweIdr > 0 ? c.terracotta : c.ink,
                       ),
                     ),
                   ],
@@ -699,18 +669,18 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
               Container(
                 width: 1,
                 height: 34,
-                color: AppTheme.softBorder,
+                color: c.border,
               ),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Harus Diterima',
                       style: TextStyle(
                         fontSize: 12,
-                        color: AppTheme.mutedInk,
+                        color: c.mutedInk,
                       ),
                     ),
                     const SizedBox(height: 3),
@@ -719,8 +689,8 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                       style: AppTypography.money(
                         fontSize: 15.5,
                         color: balance.totalOwedToYouIdr > 0
-                            ? AppTheme.primaryEmerald
-                            : AppTheme.darkSlate,
+                            ? c.statusPaid
+                            : c.ink,
                       ),
                     ),
                   ],
@@ -737,14 +707,15 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
     BuildContext context,
     ActionableBillItem item,
   ) {
+    final c = context.colors;
     final bill = item.bill;
     final bool hasPendingToVerify =
         item.isCreator && item.pendingVerificationCount > 0;
     final Color accent = item.isCreator
-        ? (hasPendingToVerify ? AppTheme.honeyAmber : AppTheme.primaryEmerald)
+        ? (hasPendingToVerify ? c.honeyAmber : c.primary)
         : (item.myStatus == PaymentStatus.pending
-            ? AppTheme.honeyAmber
-            : AppTheme.terracotta);
+            ? c.honeyAmber
+            : c.terracotta);
 
     final String statusText = item.isCreator
         ? (hasPendingToVerify
@@ -757,78 +728,78 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
       radius: 14,
       onTap: () =>
           context.push('/groups/${bill.groupId}/bills/${bill.billId}'),
-        child: Row(
-          children: [
-            Container(
-              width: 4,
-              height: double.infinity,
-              decoration: BoxDecoration(
-                color: accent,
-                borderRadius: const BorderRadius.horizontal(
-                  left: Radius.circular(14),
-                ),
+      child: Row(
+        children: [
+          Container(
+            width: 4,
+            height: double.infinity,
+            decoration: BoxDecoration(
+              color: accent,
+              borderRadius: const BorderRadius.horizontal(
+                left: Radius.circular(14),
               ),
             ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(13, 12, 14, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.groupName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                        color: AppTheme.mutedInk,
-                      ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(13, 12, 14, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.groupName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color: c.mutedInk,
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      bill.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14.5,
-                        color: AppTheme.darkSlate,
-                      ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    bill.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14.5,
+                      color: c.ink,
                     ),
-                    const Spacer(),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            statusText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: accent,
-                            ),
+                  ),
+                  const Spacer(),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          statusText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: accent,
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        Text(
-                          item.amountIdr.toRupiah(),
-                          style: AppTypography.money(
-                            fontSize: 14.5,
-                            color: AppTheme.darkSlate,
-                          ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        item.amountIdr.toRupiah(),
+                        style: AppTypography.money(
+                          fontSize: 14.5,
+                          color: c.ink,
                         ),
-                      ],
-                    ),
-                  ],
-                ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-      );
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildGroupRowCard(
@@ -838,6 +809,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
     required UserBalanceSummary groupBalance,
     required int pendingCount,
   }) {
+    final c = context.colors;
     final isAdmin = group.adminUid == currentUser.uid;
     final memberCount =
         group.memberUids.isNotEmpty ? group.memberUids.length : 1;
@@ -857,16 +829,16 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: AppTheme.warmSand,
+                  color: c.surfaceSubtle,
                   borderRadius: BorderRadius.circular(11),
                 ),
                 alignment: Alignment.center,
                 child: Text(
                   mono,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.darkSlate,
+                    color: c.ink,
                   ),
                 ),
               ),
@@ -882,20 +854,20 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                             group.groupName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 15.5,
                               fontWeight: FontWeight.w700,
                               letterSpacing: -0.2,
-                              color: AppTheme.darkSlate,
+                              color: c.ink,
                             ),
                           ),
                         ),
                         if (isAdmin) ...[
                           const SizedBox(width: 6),
-                          const StatusTag(
+                          StatusTag(
                             label: 'Admin',
-                            backgroundColor: AppTheme.warmSand,
-                            foregroundColor: AppTheme.mutedInk,
+                            backgroundColor: c.surfaceSubtle,
+                            foregroundColor: c.mutedInk,
                           ),
                         ],
                       ],
@@ -907,19 +879,19 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                           : '${group.description} · $memberCount anggota',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
-                        color: AppTheme.mutedInk,
+                        color: c.mutedInk,
                       ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(
+              Icon(
                 Icons.chevron_right_rounded,
                 size: 20,
-                color: AppTheme.subtleInk,
+                color: c.subtleInk,
               ),
             ],
           ),
@@ -949,19 +921,19 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.copy_rounded,
                         size: 13,
-                        color: AppTheme.mutedInk,
+                        color: c.mutedInk,
                       ),
                       const SizedBox(width: 5),
                       Text(
                         group.inviteCode,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                           letterSpacing: 0.5,
-                          color: AppTheme.mutedInk,
+                          color: c.mutedInk,
                         ),
                       ),
                     ],
@@ -972,8 +944,8 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
               if (pendingCount > 0) ...[
                 StatusTag(
                   label: '$pendingCount perlu dicek',
-                  backgroundColor: AppTheme.butterWash,
-                  foregroundColor: AppTheme.honeyAmber,
+                  backgroundColor: c.butterWash,
+                  foregroundColor: c.honeyAmber,
                 ),
                 const SizedBox(width: 6),
               ],
@@ -983,7 +955,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                   style: AppTypography.money(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.terracotta,
+                    color: c.terracotta,
                   ),
                 )
               else if (groupBalance.totalOwedToYouIdr > 0)
@@ -992,297 +964,19 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                   style: AppTypography.money(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.primaryEmerald,
+                    color: c.statusPaid,
                   ),
                 )
               else
-                const Text(
+                Text(
                   'Semua Lunas',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.primaryEmerald,
+                    color: c.statusPaid,
                   ),
                 ),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showProfileSheet(BuildContext context, AppUser activeUser) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          12,
-          20,
-          MediaQuery.of(ctx).padding.bottom + 20,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppTheme.softBorder,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
-            Row(
-              children: [
-                UserAvatar(
-                  initials: activeUser.initials,
-                  photoUrl: activeUser.photoUrl,
-                  radius: 26,
-                  fontSize: 18,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        activeUser.fullName,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        activeUser.email,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: AppTheme.mutedInk,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            AppSurfaceCard(
-              color: AppTheme.warmCream,
-              padding: const EdgeInsets.all(14),
-              radius: 12,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Info Tujuan Transfer (Rekening / E-Wallet)',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.darkSlate,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    activeUser.paymentInfo.isNotEmpty
-                        ? activeUser.paymentInfo
-                        : 'Belum diatur. Tambahkan rekening atau e-wallet agar teman langsung tahu tujuan transfer.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: activeUser.paymentInfo.isNotEmpty
-                          ? AppTheme.darkSlate
-                          : AppTheme.mutedInk,
-                      height: 1.4,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (FirebaseAppConfig.useEmulator) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Mode Emulator Lokal (${FirebaseAppConfig.emulatorHost})',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: AppTheme.primaryEmerald,
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: () {
-                Navigator.pop(ctx);
-                _showEditProfileDialog(context, activeUser);
-              },
-              icon: const Icon(Icons.edit_outlined, size: 18),
-              label: const Text('Edit Profil & Info Rekening'),
-            ),
-            if (kDebugMode) ...[
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  context.push('/code-showcase');
-                },
-                icon: const Icon(Icons.code_rounded, size: 18),
-                label: const Text('Bukti Kode & Arsitektur'),
-              ),
-            ],
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppTheme.statusRejected,
-                side: const BorderSide(color: AppTheme.softBorder),
-              ),
-              onPressed: () async {
-                Navigator.pop(ctx);
-                await context.read<AuthCubit>().signOut();
-                if (context.mounted) context.go('/login');
-              },
-              icon: const Icon(Icons.logout_rounded, size: 18),
-              label: const Text('Keluar dari Akun'),
-            ),
-            const SizedBox(height: 6),
-            TextButton(
-              style: TextButton.styleFrom(
-                foregroundColor: AppTheme.mutedInk,
-              ),
-              onPressed: () {
-                Navigator.pop(ctx);
-                _showDeleteAccountDialog(context, activeUser);
-              },
-              child: const Text(
-                'Hapus Akun Permanen',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showDeleteAccountDialog(BuildContext context, AppUser activeUser) {
-    bool isDeleting = false;
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Hapus Akun Permanen?'),
-          content: Text(
-            'Akun ${activeUser.email} dan profilmu akan dihapus permanen dan tidak bisa dikembalikan.\n\n'
-            'Pastikan seluruh tagihan sudah selesai dan grup yang kamu kelola telah dihapus.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: isDeleting ? null : () => Navigator.pop(ctx),
-              child: const Text('Batal'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.statusRejected,
-              ),
-              onPressed: isDeleting
-                  ? null
-                  : () async {
-                      setDialogState(() => isDeleting = true);
-                      final err =
-                          await context.read<AuthCubit>().deleteAccount();
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      if (!context.mounted) return;
-                      if (err != null) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(err),
-                            backgroundColor: AppTheme.statusRejected,
-                          ),
-                        );
-                      } else {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Akunmu sudah dihapus permanen.'),
-                            backgroundColor: AppTheme.primaryEmerald,
-                          ),
-                        );
-                        context.go('/login');
-                      }
-                    },
-              child: Text(isDeleting ? 'Menghapus...' : 'Hapus Akun'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showEditProfileDialog(BuildContext context, AppUser activeUser) {
-    final formKey = GlobalKey<FormState>();
-    final nameCtrl = TextEditingController(text: activeUser.fullName);
-    final paymentCtrl = TextEditingController(text: activeUser.paymentInfo);
-
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Edit Profil & Info Rekening'),
-        content: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                controller: nameCtrl,
-                textCapitalization: TextCapitalization.words,
-                validator: validateFullName,
-                decoration: const InputDecoration(
-                  labelText: 'Nama Lengkap',
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: paymentCtrl,
-                maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'Rekening / E-Wallet (Opsional)',
-                  hintText: 'Contoh: BCA 1234567890 a.n. Andi',
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              if (!(formKey.currentState?.validate() ?? false)) return;
-              final newName = nameCtrl.text.trim();
-              final newPayment = paymentCtrl.text.trim();
-              Navigator.pop(ctx);
-              AppHaptics.light();
-              final err = await context.read<AuthCubit>().updateProfile(
-                    fullName: newName,
-                    paymentInfo: newPayment,
-                  );
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    err ?? 'Profil & info tujuan transfer tersimpan.',
-                  ),
-                  backgroundColor: err != null
-                      ? AppTheme.statusRejected
-                      : AppTheme.primaryEmerald,
-                ),
-              );
-            },
-            child: const Text('Simpan'),
           ),
         ],
       ),
@@ -1325,9 +1019,9 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                 ),
               ),
               const SizedBox(height: 10),
-              const Text(
+              Text(
                 'Kode undangan 6 karakter disiapkan otomatis agar temanmu bisa bergabung.',
-                style: TextStyle(fontSize: 12, color: AppTheme.mutedInk),
+                style: TextStyle(fontSize: 12, color: ctx.colors.mutedInk),
               ),
             ],
           ),
@@ -1382,9 +1076,9 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                 ),
               ),
               const SizedBox(height: 10),
-              const Text(
+              Text(
                 'Masukkan kode undangan 6 karakter dari teman atau Admin Grup.',
-                style: TextStyle(fontSize: 12, color: AppTheme.mutedInk),
+                style: TextStyle(fontSize: 12, color: ctx.colors.mutedInk),
               ),
             ],
           ),

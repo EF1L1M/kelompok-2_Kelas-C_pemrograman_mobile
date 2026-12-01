@@ -10,6 +10,8 @@ import '../../features/auth/presentation/verify_email_screen.dart';
 import '../../features/groups/presentation/group_detail_screen.dart';
 import '../../features/groups/presentation/home_screen.dart';
 import '../../features/groups/presentation/join_group_link_screen.dart';
+import '../../features/settings/presentation/legal_document_screen.dart';
+import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/settlement/presentation/bill_detail_screen.dart';
 import '../../features/settlement/presentation/code_showcase_screen.dart';
 import '../../features/settlement/presentation/debt_ledger_screen.dart';
@@ -28,6 +30,8 @@ class AppRouter {
       '/login',
       '/register',
       '/auth-action',
+      '/legal/privacy',
+      '/legal/terms',
     };
 
     return GoRouter(
@@ -37,8 +41,10 @@ class AppRouter {
         final authState = authCubit.state;
         final String location = state.matchedLocation;
 
-        // Halaman /auth-action selalu terbuka (verifikasi email & reset kata sandi)
-        if (location == '/auth-action') {
+        // Halaman /auth-action & dokumen legal publik selalu terbuka
+        if (location == '/auth-action' ||
+            location == '/legal/privacy' ||
+            location == '/legal/terms') {
           return null;
         }
 
@@ -126,6 +132,22 @@ class AppRouter {
         GoRoute(
           path: '/notifications',
           builder: (context, state) => const NotificationCenterScreen(),
+        ),
+        GoRoute(
+          path: '/settings',
+          builder: (context, state) => const SettingsScreen(),
+        ),
+        GoRoute(
+          path: '/legal/privacy',
+          builder: (context, state) => const LegalDocumentScreen(
+            type: LegalDocumentType.privacy,
+          ),
+        ),
+        GoRoute(
+          path: '/legal/terms',
+          builder: (context, state) => const LegalDocumentScreen(
+            type: LegalDocumentType.terms,
+          ),
         ),
         GoRoute(
           path: '/code-showcase',
