@@ -4,18 +4,20 @@ import '../../../core/exceptions/auth_exception.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../models/erd_models.dart';
 import '../../../repositories/bill_settlement_repository.dart';
+import '../../../repositories/debt_ledger_repository.dart';
 import '../../../repositories/group_repository.dart';
 
 // ============================================================================
 // GROUP CUBIT (REAL-TIME FIRESTORE STATE MANAGEMENT)
-// Mengelola daftar grup pengguna, saldo utang/piutang lintas grup,
-// daftar tagihan "Perlu Perhatian", notifikasi penerima real-time,
-// pembuatan grup (invite_code unik BR-07), serta gabung grup via kode.
+// Mengelola daftar grup pengguna, saldo utang lintas grup,
+// daftar tagihan "Perlu Perhatian" (tersinkron dengan pembayaran Utang Bareng),
+// notifikasi penerima real-time, pembuatan grup, serta gabung grup via kode.
 // ============================================================================
 
 class GroupDashboardState {
   final List<GroupModel> groups;
   final List<BillModel> allBills;
+  final List<DebtPaymentModel> pendingPayments;
   final UserBalanceSummary overallBalance;
   final Map<String, UserBalanceSummary> balanceByGroup;
   final List<ActionableBillItem> actionableBills;
@@ -27,6 +29,7 @@ class GroupDashboardState {
   const GroupDashboardState({
     required this.groups,
     this.allBills = const [],
+    this.pendingPayments = const [],
     required this.overallBalance,
     this.balanceByGroup = const {},
     this.actionableBills = const [],
@@ -40,9 +43,21 @@ class GroupDashboardState {
       balanceByGroup[groupId] ??
       const UserBalanceSummary(totalYouOweIdr: 0, totalOwedToYouIdr: 0);
 
+  /// Jumlah pembayaran Utang Bareng yang menunggu dicek pengguna pada suatu grup.
+  int pendingIncomingCountForGroup(String groupId, String userUid) =>
+      pendingPayments
+          .where(
+            (p) =>
+                p.groupId == groupId &&
+                p.payeeUid == userUid &&
+                p.status == DebtPaymentStatus.pending,
+          )
+          .length;
+
   GroupDashboardState copyWith({
     List<GroupModel>? groups,
     List<BillModel>? allBills,
+    List<DebtPaymentModel>? pendingPayments,
     UserBalanceSummary? overallBalance,
     Map<String, UserBalanceSummary>? balanceByGroup,
     List<ActionableBillItem>? actionableBills,
@@ -54,6 +69,7 @@ class GroupDashboardState {
       GroupDashboardState(
         groups: groups ?? this.groups,
         allBills: allBills ?? this.allBills,
+        pendingPayments: pendingPayments ?? this.pendingPayments,
         overallBalance: overallBalance ?? this.overallBalance,
         balanceByGroup: balanceByGroup ?? this.balanceByGroup,
         actionableBills: actionableBills ?? this.actionableBills,
@@ -67,21 +83,27 @@ class GroupDashboardState {
 class GroupCubit extends Cubit<GroupDashboardState> {
   final GroupRepository _groupRepository;
   final BillSettlementRepository _settlementRepository;
+  final DebtLedgerRepository _debtLedgerRepository;
 
   StreamSubscription<List<GroupModel>>? _groupsSub;
   StreamSubscription<List<BillModel>>? _billsSub;
+  StreamSubscription<List<DebtPaymentModel>>? _pendingPaymentsSub;
   StreamSubscription<List<AppNotification>>? _notifSub;
   String? _activeUserUid;
   String _subscribedGroupIdsKey = '';
   List<GroupModel> _latestGroups = const [];
+  List<BillModel> _latestBills = const [];
+  List<DebtPaymentModel> _latestPendingPayments = const [];
   final Set<String> _knownNotifIds = <String>{};
   bool _notifInitialLoaded = false;
 
   GroupCubit({
     required GroupRepository groupRepository,
     required BillSettlementRepository settlementRepository,
+    DebtLedgerRepository? debtLedgerRepository,
   })  : _groupRepository = groupRepository,
         _settlementRepository = settlementRepository,
+        _debtLedgerRepository = debtLedgerRepository ?? DebtLedgerRepository(),
         super(
           const GroupDashboardState(
             groups: [],
@@ -100,13 +122,17 @@ class GroupCubit extends Cubit<GroupDashboardState> {
 
     _groupsSub?.cancel();
     _billsSub?.cancel();
+    _pendingPaymentsSub?.cancel();
     _notifSub?.cancel();
     _groupsSub = null;
     _billsSub = null;
+    _pendingPaymentsSub = null;
     _notifSub = null;
     _activeUserUid = userUid;
     _subscribedGroupIdsKey = '';
     _latestGroups = const [];
+    _latestBills = const [];
+    _latestPendingPayments = const [];
     _knownNotifIds.clear();
     _notifInitialLoaded = false;
 
@@ -126,24 +152,27 @@ class GroupCubit extends Cubit<GroupDashboardState> {
 
     _groupsSub = _groupRepository.watchUserGroups(userUid).listen((groups) {
       _latestGroups = groups;
-      _recomputeAndEmit(
-        userUid: userUid,
-        groups: groups,
-        bills: state.allBills,
-      );
+      _recomputeAndEmit(userUid: userUid);
 
       final sortedIds = groups.map((g) => g.groupId).toList()..sort();
       final nextKey = sortedIds.join(',');
       if (nextKey != _subscribedGroupIdsKey) {
         _subscribedGroupIdsKey = nextKey;
         _billsSub?.cancel();
+        _pendingPaymentsSub?.cancel();
+
         _billsSub = _settlementRepository.watchBillsForGroups(groups).listen(
           (bills) {
-            _recomputeAndEmit(
-              userUid: userUid,
-              groups: _latestGroups,
-              bills: bills,
-            );
+            _latestBills = bills;
+            _recomputeAndEmit(userUid: userUid);
+          },
+        );
+        _pendingPaymentsSub = _debtLedgerRepository
+            .watchPendingPaymentsForGroups(groups)
+            .listen(
+          (payments) {
+            _latestPendingPayments = payments;
+            _recomputeAndEmit(userUid: userUid);
           },
         );
       }
@@ -177,14 +206,14 @@ class GroupCubit extends Cubit<GroupDashboardState> {
     });
   }
 
-  void _recomputeAndEmit({
-    required String userUid,
-    required List<GroupModel> groups,
-    required List<BillModel> bills,
-  }) {
+  void _recomputeAndEmit({required String userUid}) {
+    final groups = _latestGroups;
     final validGroupIds = groups.map((g) => g.groupId).toSet();
     final scopedBills =
-        bills.where((b) => validGroupIds.contains(b.groupId)).toList();
+        _latestBills.where((b) => validGroupIds.contains(b.groupId)).toList();
+    final scopedPendingPayments = _latestPendingPayments
+        .where((p) => validGroupIds.contains(p.groupId))
+        .toList();
 
     final overallBalance = _settlementRepository.calculateUserBalanceFromBills(
       userUid: userUid,
@@ -204,12 +233,14 @@ class GroupCubit extends Cubit<GroupDashboardState> {
       userUid: userUid,
       groups: groups,
       bills: scopedBills,
+      pendingPayments: scopedPendingPayments,
     );
 
     emit(
       state.copyWith(
         groups: groups,
         allBills: scopedBills,
+        pendingPayments: scopedPendingPayments,
         overallBalance: overallBalance,
         balanceByGroup: perGroup,
         actionableBills: actionable,
@@ -239,20 +270,14 @@ class GroupCubit extends Cubit<GroupDashboardState> {
         ),
       );
       return created;
-    } on AppAuthException catch (e) {
-      emit(
-        state.copyWith(
-          isLoading: false,
-          feedbackMessage: e.message,
-          isErrorFeedback: true,
-        ),
-      );
-      return null;
     } catch (e) {
       emit(
         state.copyWith(
           isLoading: false,
-          feedbackMessage: 'Gagal membuat grup: $e',
+          feedbackMessage: AppAuthException.friendlyMessage(
+            e,
+            fallback: 'Gagal membuat grup. Coba lagi sebentar ya.',
+          ),
           isErrorFeedback: true,
         ),
       );
@@ -277,20 +302,14 @@ class GroupCubit extends Cubit<GroupDashboardState> {
         ),
       );
       return group;
-    } on AppAuthException catch (e) {
-      emit(
-        state.copyWith(
-          isLoading: false,
-          feedbackMessage: e.message,
-          isErrorFeedback: true,
-        ),
-      );
-      return null;
     } catch (e) {
       emit(
         state.copyWith(
           isLoading: false,
-          feedbackMessage: 'Gagal bergabung ke grup: $e',
+          feedbackMessage: AppAuthException.friendlyMessage(
+            e,
+            fallback: 'Gagal bergabung ke grup. Cek kode undangan lalu coba lagi ya.',
+          ),
           isErrorFeedback: true,
         ),
       );
@@ -302,6 +321,7 @@ class GroupCubit extends Cubit<GroupDashboardState> {
   Future<void> close() {
     _groupsSub?.cancel();
     _billsSub?.cancel();
+    _pendingPaymentsSub?.cancel();
     _notifSub?.cancel();
     return super.close();
   }

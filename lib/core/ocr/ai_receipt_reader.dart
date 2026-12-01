@@ -18,7 +18,7 @@ import 'receipt_text_parser.dart';
 //
 // Konfigurasi opsional saat run/build:
 //   --dart-define=AI_RECEIPT=false             (matikan AI, pakai OCR saja)
-//   --dart-define=GEMINI_MODEL=gemini-3.8-flash (ganti model utama)
+//   --dart-define=GEMINI_MODEL=gemini-2.5-flash (ganti model utama)
 // ============================================================================
 
 class AiReceiptReader {
@@ -27,11 +27,10 @@ class AiReceiptReader {
   static const bool enabled =
       bool.fromEnvironment('AI_RECEIPT', defaultValue: true);
 
-  /// Model utama & cadangan. Cek nama model yang aktif di Google AI Studio
-  /// (model lama rutin dipensiunkan Google).
+  /// Model utama & cadangan aktif di Firebase AI Logic (Gemini Developer API).
   static const String primaryModel =
-      String.fromEnvironment('GEMINI_MODEL', defaultValue: 'gemini-3.8-flash');
-  static const String fallbackModel = 'gemini-3.5-flash-lite';
+      String.fromEnvironment('GEMINI_MODEL', defaultValue: 'gemini-2.5-flash');
+  static const String fallbackModel = 'gemini-2.5-flash-lite';
 
   static const Duration timeout = Duration(seconds: 40);
 

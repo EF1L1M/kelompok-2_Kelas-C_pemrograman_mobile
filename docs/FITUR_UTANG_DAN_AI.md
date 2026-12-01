@@ -26,7 +26,7 @@ Urutan saat pengguna memotret struk:
 2. Struk dibaca oleh **Gemini** lewat **Firebase AI Logic** (free tier Gemini Developer API, paket Spark gratis, **tanpa API key di kode**).
 3. Kalau AI gagal (kuota habis, offline, atau belum diaktifkan), aplikasi otomatis memakai **OCR offline** (ML Kit di Android, Tesseract.js di Web).
 
-Model default: `gemini-3.8-flash`, cadangan `gemini-3.5-flash-lite`. Model bisa diganti dengan `--dart-define=GEMINI_MODEL=...`, dan AI bisa dimatikan dengan `--dart-define=AI_RECEIPT=false`.
+Model default: `gemini-2.5-flash`, cadangan `gemini-2.5-flash-lite`. Model bisa diganti dengan `--dart-define=GEMINI_MODEL=...`, dan AI bisa dimatikan dengan `--dart-define=AI_RECEIPT=false`.
 
 ## 3. Langkah WAJIB sekali oleh pemilik project Firebase `bagitigakan`
 

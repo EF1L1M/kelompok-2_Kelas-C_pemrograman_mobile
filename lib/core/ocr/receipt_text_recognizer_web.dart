@@ -42,8 +42,12 @@ Future<List<String>> recognizeReceiptRows(Uint8List imageBytes) async {
     );
   }
 
-  final Future<_TesseractWorker> workerFuture =
-      _workerFuture ??= tesseract.createWorker('eng'.toJS).toDart;
+  // Gunakan bahasa Indonesia + Inggris agar nama menu lokal jauh lebih akurat,
+  // dengan fallback ke 'eng' bila unduhan model 'ind' gagal.
+  final Future<_TesseractWorker> workerFuture = _workerFuture ??= tesseract
+      .createWorker('ind+eng'.toJS)
+      .toDart
+      .catchError((_) => tesseract.createWorker('eng'.toJS).toDart);
   final _TesseractWorker worker;
   try {
     worker = await workerFuture;

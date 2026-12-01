@@ -106,21 +106,78 @@ class ReceiptTextParser {
     r'\b(telp|tlp|phone|npwp|alamat|kasir|cashier|waiter|meja|table|'
     r'struk|nota|receipt|invoice|terima\s*kasih|thank|www|wifi|password|'
     r'pax|guest|tamu|dpp|member|poin|point|order\s*no|no\.?\s*order|'
-    r'trx|transaksi|lantai|blok|ruko|kode\s*pos)\b|jl\.|lt\.|kec\.|kel\.|'
-    r'kab\.|\.com|http',
+    r'trx|transaksi|lantai|blok|ruko|kode\s*pos|'
+    r'appr|approval|trace|batch|rrn|stan|terminal|merchant\s*id|'
+    r'auth\s*code|bca|bri|bni|mandiri|permata|cimb|visa|mastercard|jcb|amex|'
+    r'instagram|whatsapp|antrian|queue|check\s*no|bill\s*no|outlet|cabang|'
+    r'branch|selamat\s*datang|kembali\s*lagi|follow\s*us|call\s*center|'
+    r'customer\s*care|hotline|tiktok)\b|'
+    r'\b(ref|mid|tid|aid|ig|wa)\s*[:#.]|'
+    r'jl\.|lt\.|kec\.|kel\.|kab\.|\.com|http',
+  );
+  static final RegExp _phoneOrTimeRangeRe = RegExp(
+    r'(?:\+?62|08\d|02\d)[\d\-\s]{6,}|'
+    r'\b\d{1,2}[.:]\d{2}\s*[-–]\s*\d{1,2}[.:]\d{2}\b',
   );
   static final RegExp _dateTimeRe = RegExp(
     r'\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4}|\b\d{1,2}:\d{2}\b',
   );
 
+  static const Set<String> _itemStopwords = {
+    'no',
+    'id',
+    'tgl',
+    'tanggal',
+    'jam',
+    'qty',
+    'pcs',
+    'item',
+    'items',
+    'menu',
+    'harga',
+    'price',
+    'amount',
+    'bank',
+    'card',
+    'store',
+    'toko',
+    'pos',
+    'bill',
+    'nota',
+    'struk',
+    'subtotal',
+    'total',
+    'tunai',
+    'cash',
+    'qris',
+    'kembali',
+    'bayar',
+    'diskon',
+    'pajak',
+    'ppn',
+    'service',
+    'kasir',
+    'meja',
+    'order',
+    'ref',
+    'trace',
+    'batch',
+    'appr',
+    'auth',
+    'kode',
+    'code',
+  };
+
   // --- Pola angka & jumlah ---------------------------------------------------
   static final RegExp _numberRe = RegExp(r'\d[\d.,]*');
+  static final RegExp _rawBarcodeRe = RegExp(r'^\d{8,}$');
   static final RegExp _qtyTimesPriceRe =
       RegExp(r'(\d{1,3})\s*[xX×*]\s*@?\s*(\d[\d.,]*)');
   static final RegExp _qtyAtPriceRe = RegExp(r'(\d{1,3})\s*@\s*(\d[\d.,]*)');
   static final RegExp _timesQtyRe = RegExp(r'[xX×]\s*(\d{1,3})\b');
   static final RegExp _leadingQtyRe = RegExp(r'^(\d{1,2})\s+(?=[A-Za-z])');
   static final RegExp _letterRe = RegExp(r'[A-Za-z]');
+  static final RegExp _wordThreeLettersRe = RegExp(r'[A-Za-z]{3,}');
 
   /// Mengubah token angka berformat Indonesia / internasional menjadi double.
   ///   "62.000" -> 62000, "1.250.500" -> 1250500, "62.000,00" -> 62000,
@@ -167,6 +224,9 @@ class ReceiptTextParser {
 
   List<_NumberToken> _amountTokens(String line) {
     return _numberRe.allMatches(line).where((m) {
+      final raw = m.group(0)!;
+      // Abaikan barcode / nomor transaksi 8+ digit tanpa pemisah ribuan.
+      if (_rawBarcodeRe.hasMatch(raw)) return false;
       // Abaikan persentase ("10%") — itu tarif, bukan nominal.
       final after = line.substring(m.end).trimLeft();
       return !after.startsWith('%');
@@ -198,6 +258,40 @@ class ReceiptTextParser {
   bool _hasEnoughLetters(String text) =>
       _letterRe.allMatches(text).length >= 2;
 
+  /// Validasi ketat agar teks rusak/acak hasil OCR (mis. "a!@# k", "No.")
+  /// tidak lolos sebagai nama menu atau nama toko.
+  bool _looksLikeValidItemName(String name) {
+    final trimmed = name.trim();
+    if (!_wordThreeLettersRe.hasMatch(trimmed)) return false;
+    final compact = trimmed.replaceAll(RegExp(r'\s+'), '');
+    if (compact.length < 3) return false;
+    final letterCount = _letterRe.allMatches(compact).length;
+    if (letterCount / compact.length < 0.55) return false;
+    if (_itemStopwords.contains(trimmed.toLowerCase())) return false;
+    return true;
+  }
+
+  bool _isPlausibleIdrAmount(
+    double amount,
+    String rawToken,
+    String lowerLine,
+  ) {
+    if (amount < 500 || amount > 50000000) return false;
+    final hasSeparator = rawToken.contains(RegExp(r'[.,]'));
+    final hasRpMarker =
+        lowerLine.contains('rp') || lowerLine.contains('idr');
+    // Hindari angka tahun (1990-2099) yang berdiri sendiri tanpa format Rp.
+    if (!hasSeparator && !hasRpMarker && amount >= 1990 && amount <= 2099) {
+      return false;
+    }
+    // Angka mentah tanpa pemisah ribuan & tanpa "Rp" (mis. kode pos 90245,
+    // nomor antrean 4123) hampir tidak pernah berupa harga Rupiah non-kelipatan 50.
+    if (!hasSeparator && !hasRpMarker && (amount % 50 != 0)) {
+      return false;
+    }
+    return true;
+  }
+
   /// Mengurai baris-baris teks OCR menjadi payload JSON struk.
   Map<String, dynamic> parse(
     List<String> rawLines, {
@@ -212,6 +306,7 @@ class ReceiptTextParser {
 
     String? merchantTitle;
     String? pendingName;
+    bool reachedFooter = false;
     double tax = 0;
     double service = 0;
     double discount = 0;
@@ -219,6 +314,10 @@ class ReceiptTextParser {
     final items = <Map<String, dynamic>>[];
 
     for (final line in lines) {
+      // Setelah melewati TOTAL/pembayaran, jangan baca baris di bawahnya
+      // (biasanya nomor telepon, ref EDC, promo kunjungan berikutnya, catatan).
+      if (reachedFooter) continue;
+
       final lower = line.toLowerCase();
       final amounts = _amountTokens(line);
       final double? lastAmount = amounts.isEmpty ? null : amounts.last.value;
@@ -228,7 +327,10 @@ class ReceiptTextParser {
 
       // 2. Subtotal tercetak -> hanya untuk validasi hasil baca.
       if (_subtotalRe.hasMatch(lower)) {
-        if (lastAmount != null) printedSubtotal = lastAmount;
+        if (lastAmount != null && (!isIdr || lastAmount <= 50000000)) {
+          printedSubtotal = lastAmount;
+        }
+        pendingName = null;
         continue;
       }
 
@@ -238,7 +340,9 @@ class ReceiptTextParser {
       final isService = _serviceRe.hasMatch(lower);
       final isDiscount = _discountRe.hasMatch(lower);
       if (isTax || isService || isDiscount) {
-        if (!_inclusiveRe.hasMatch(lower) && lastAmount != null) {
+        if (!_inclusiveRe.hasMatch(lower) &&
+            lastAmount != null &&
+            (!isIdr || lastAmount <= 50000000)) {
           if (isDiscount) {
             discount += lastAmount;
           } else if (isTax) {
@@ -251,22 +355,36 @@ class ReceiptTextParser {
         continue;
       }
 
-      // 4. Baris pembayaran (tunai, kembalian, QRIS, kartu) -> diabaikan.
-      if (_paymentRe.hasMatch(lower)) continue;
+      // 4. Baris pembayaran (tunai, kembalian, QRIS, kartu) -> tandai footer.
+      if (_paymentRe.hasMatch(lower)) {
+        if (items.isNotEmpty) reachedFooter = true;
+        pendingName = null;
+        continue;
+      }
 
-      // 5. Total / grand total -> diabaikan (dihitung ulang oleh aplikasi).
-      if (_totalRe.hasMatch(lower)) continue;
+      // 5. Total / grand total -> tandai footer (dihitung ulang oleh aplikasi).
+      if (_totalRe.hasMatch(lower)) {
+        if (items.isNotEmpty) reachedFooter = true;
+        pendingName = null;
+        continue;
+      }
 
-      // 6. Header & informasi toko.
-      if (_noiseRe.hasMatch(lower) || _dateTimeRe.hasMatch(line)) continue;
+      // 6. Header, informasi toko, nomor telepon, jam operasional & tanggal.
+      if (_noiseRe.hasMatch(lower) ||
+          _phoneOrTimeRangeRe.hasMatch(line) ||
+          _dateTimeRe.hasMatch(line)) {
+        pendingName = null;
+        continue;
+      }
 
       // 7. Baris tanpa nominal: kandidat nama toko atau nama item 2 baris.
       if (amounts.isEmpty) {
-        if (!_hasEnoughLetters(line)) continue;
+        final cleaned = _cleanName(line);
+        if (!_looksLikeValidItemName(cleaned)) continue;
         if (merchantTitle == null && items.isEmpty) {
-          merchantTitle = _cleanName(line);
+          merchantTitle = cleaned;
         } else {
-          pendingName = _cleanName(line);
+          pendingName = cleaned;
         }
         continue;
       }
@@ -293,13 +411,18 @@ class ReceiptTextParser {
 
       // 8. Baris item.
       var name = _cleanName(line);
-      if (!_hasEnoughLetters(name)) {
-        if (pendingName == null) continue;
+      if (!_looksLikeValidItemName(name)) {
+        if (pendingName == null || !_looksLikeValidItemName(pendingName)) {
+          continue;
+        }
         name = pendingName;
       }
       pendingName = null;
 
       final double total = lastAmount!;
+      if (total <= 0) continue;
+      if (isIdr && !_isPlausibleIdrAmount(total, rawLast, lower)) continue;
+
       int qty = 1;
       double? unitPrice;
 
@@ -337,10 +460,18 @@ class ReceiptTextParser {
       }
       if (isIdr) unitPrice = unitPrice.roundToDouble();
 
-      // Nominal terlalu kecil untuk Rupiah biasanya salah baca (mis. nomor meja).
-      if (total <= 0 || (isIdr && total < 100)) continue;
-
       items.add({'name': name, 'qty': qty, 'unit_price': unitPrice});
+    }
+
+    // Filter anomali pasca-parse: satu item tidak mungkin lebih besar dari
+    // subtotal tercetak seluruh struk (toleransi 5% untuk beda pembulatan).
+    if (printedSubtotal != null && printedSubtotal > 0) {
+      final ceiling = printedSubtotal * 1.05;
+      items.removeWhere((item) {
+        final lineTotal =
+            (item['qty'] as int) * (item['unit_price'] as num).toDouble();
+        return lineTotal > ceiling;
+      });
     }
 
     final title = (merchantTitle == null || !_hasEnoughLetters(merchantTitle))

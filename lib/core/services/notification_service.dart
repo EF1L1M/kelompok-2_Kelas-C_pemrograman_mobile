@@ -2,11 +2,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 // ============================================================================
-// PUSH NOTIFICATIONS SERVICE (FCM + LOCAL PUSH BANNER DISPATCHER)
-// Penanggung Jawab: Anggota 3 (Tabel 1.3, FR-06, Bab 6)
-// Mendukung kondisi Foreground, Background, dan Terminated, serta
-// navigasi otomatis ke Bill Detail saat notifikasi diketuk tanpa
-// bergantung pada symlink native plugin Windows.
+// IN-APP NOTIFICATION BANNER DISPATCHER
+// Menampilkan banner notifikasi real-time saat aplikasi sedang dibuka
+// (foreground) dari stream koleksi `notifications` Firestore, dan menangani
+// navigasi otomatis ke halaman Tagihan atau Utang Bareng saat banner diketuk.
 // ============================================================================
 
 class NotificationTapPayload {

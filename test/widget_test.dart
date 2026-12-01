@@ -457,6 +457,38 @@ void main() {
       expect(summary, contains('Andi Pratama'));
       expect(summary, contains('Budi Santoso: Rp 30.000 (Belum Bayar)'));
       expect(summary, contains('÷ split_fairly(n)'));
+
+      // Uji status pembayaran parsial pada ringkasan siap salin
+      final richPartial = RichBillDetail(
+        bill: bill,
+        creator: members[0],
+        items: const [],
+        assignmentsByItem: const {},
+        participants: [
+          rich.participants.first,
+          ParticipantWithProfile(
+            participant: const BillParticipantModel(
+              participantId: 'p2',
+              billId: 'b_share',
+              debtorUid: 'u_budi',
+              itemsSubtotalIdr: 30000,
+              taxShareIdr: 0,
+              serviceShareIdr: 0,
+              discountShareIdr: 0,
+              totalDueIdr: 30000,
+              paidAmountIdr: 10000,
+              paymentStatus: PaymentStatus.unpaid,
+            ),
+            user: members[1],
+            assignedItems: const [],
+          ),
+        ],
+      );
+      final partialSummary = repo.buildShareableBillSummary(richPartial);
+      expect(
+        partialSummary,
+        contains('Budi Santoso: Rp 30.000 (Sudah bayar Rp 10.000, sisa Rp 20.000)'),
+      );
     });
 
     testWidgets(
@@ -509,6 +541,104 @@ void main() {
         final roundTripPart = BillParticipantModel.fromMap(part.toMap());
         expect(roundTripPart.paymentMethod, 'QRIS');
         expect(roundTripPart.paymentStatus, PaymentStatus.pending);
+      },
+    );
+
+    test(
+      'buildActionableBills menyinkronkan pembayaran pending dari Utang Bareng',
+      () {
+        final repo = BillSettlementRepository();
+        final group = GroupModel(
+          groupId: 'g_sync',
+          groupName: 'Grup Nongkrong',
+          inviteCode: 'NGK123',
+          adminUid: 'u1',
+          memberUids: const ['u1', 'u2'],
+          createdAt: now,
+        );
+        final bill = BillModel(
+          billId: 'b_sync',
+          groupId: 'g_sync',
+          creatorUid: 'u1',
+          title: 'Kopi Sore',
+          currencyCode: 'IDR',
+          exchangeRate: 1.0,
+          rateDate: now,
+          subtotalIdr: 80000,
+          taxAmountIdr: 0,
+          serviceAmountIdr: 0,
+          discountAmountIdr: 0,
+          grandTotalIdr: 80000,
+          status: BillStatus.open,
+          participantSummaries: const {
+            'u1': BillParticipantSummary(
+              debtorUid: 'u1',
+              totalDueIdr: 40000,
+              paidAmountIdr: 40000,
+              paymentStatus: PaymentStatus.paid,
+            ),
+            'u2': BillParticipantSummary(
+              debtorUid: 'u2',
+              totalDueIdr: 40000,
+              paymentStatus: PaymentStatus.unpaid,
+            ),
+          },
+          createdAt: now,
+        );
+        final pendingPay = DebtPaymentModel(
+          paymentId: 'pay_1',
+          groupId: 'g_sync',
+          payerUid: 'u2',
+          payeeUid: 'u1',
+          amountIdr: 40000,
+          method: 'QRIS',
+          note: '',
+          status: DebtPaymentStatus.pending,
+          createdAt: now,
+        );
+
+        final creatorItems = repo.buildActionableBills(
+          userUid: 'u1',
+          groups: [group],
+          bills: [bill],
+          pendingPayments: [pendingPay],
+        );
+        expect(creatorItems.length, 1);
+        expect(creatorItems.first.pendingVerificationCount, 1);
+
+        final debtorItems = repo.buildActionableBills(
+          userUid: 'u2',
+          groups: [group],
+          bills: [bill],
+          pendingPayments: [pendingPay],
+        );
+        expect(debtorItems.length, 1);
+        expect(debtorItems.first.myStatus, PaymentStatus.pending);
+      },
+    );
+
+    test(
+      'AppAuthException.friendlyMessage tidak pernah membocorkan teks teknis mentah',
+      () {
+        expect(
+          AppAuthException.friendlyMessage(
+            Exception('Internal stack trace failure'),
+            fallback: 'Gagal memproses data.',
+          ),
+          'Gagal memproses data.',
+        );
+        expect(
+          AppAuthException.friendlyMessage(
+            AppAuthException.fromFirebaseCode('requires-recent-login'),
+          ),
+          contains('masuk ulang'),
+        );
+        expect(
+          AppAuthException.friendlyMessage(
+            Exception('SocketException: Failed host lookup'),
+          ),
+          contains('koneksi internetmu'),
+        );
       },
     );
   });

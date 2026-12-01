@@ -1,16 +1,20 @@
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/exceptions/auth_exception.dart';
+import '../../../models/erd_models.dart';
 import '../../../repositories/bill_settlement_repository.dart';
+import '../../../repositories/debt_ledger_repository.dart';
 
 class SettlementViewState {
   final RichBillDetail? detail;
+  final List<DebtPaymentModel> pendingPayments;
   final bool isLoading;
   final String? actionMessage;
   final bool isError;
 
   const SettlementViewState({
     this.detail,
+    this.pendingPayments = const [],
     this.isLoading = true,
     this.actionMessage,
     this.isError = false,
@@ -18,12 +22,14 @@ class SettlementViewState {
 
   SettlementViewState copyWith({
     RichBillDetail? detail,
+    List<DebtPaymentModel>? pendingPayments,
     bool? isLoading,
     String? actionMessage,
     bool? isError,
   }) =>
       SettlementViewState(
         detail: detail ?? this.detail,
+        pendingPayments: pendingPayments ?? this.pendingPayments,
         isLoading: isLoading ?? this.isLoading,
         actionMessage: actionMessage,
         isError: isError ?? false,
@@ -32,15 +38,22 @@ class SettlementViewState {
 
 class SettlementCubit extends Cubit<SettlementViewState> {
   final BillSettlementRepository _repository;
+  final DebtLedgerRepository _debtLedgerRepository;
   StreamSubscription<RichBillDetail?>? _billSub;
+  StreamSubscription<List<DebtPaymentModel>>? _pendingSub;
 
-  SettlementCubit(this._repository) : super(const SettlementViewState());
+  SettlementCubit(
+    this._repository, {
+    DebtLedgerRepository? debtLedgerRepository,
+  })  : _debtLedgerRepository = debtLedgerRepository ?? DebtLedgerRepository(),
+        super(const SettlementViewState());
 
   void watchBill({
     required String groupId,
     required String billId,
   }) {
     _billSub?.cancel();
+    _pendingSub?.cancel();
     emit(state.copyWith(isLoading: true));
     _billSub = _repository
         .watchRichBillDetail(groupId: groupId, billId: billId)
@@ -49,6 +62,7 @@ class SettlementCubit extends Cubit<SettlementViewState> {
         emit(
           SettlementViewState(
             detail: detail,
+            pendingPayments: state.pendingPayments,
             isLoading: false,
           ),
         );
@@ -57,40 +71,26 @@ class SettlementCubit extends Cubit<SettlementViewState> {
         emit(
           state.copyWith(
             isLoading: false,
-            actionMessage: 'Gagal memuat rincian tagihan: $e',
+            actionMessage: AppAuthException.friendlyMessage(
+              e,
+              fallback: 'Gagal memuat rincian tagihan. Coba lagi sebentar ya.',
+            ),
             isError: true,
           ),
         );
       },
     );
+
+    _pendingSub =
+        _debtLedgerRepository.watchGroupPendingPayments(groupId).listen(
+      (payments) {
+        emit(state.copyWith(pendingPayments: payments));
+      },
+      onError: (_) {},
+    );
   }
 
-  /// Peserta menandai bagiannya "Sudah Bayar" (menunggu verifikasi pembuat tagihan)
-  Future<void> markAsPaidPending({
-    required String groupId,
-    required String billId,
-    required String debtorUid,
-    String paymentMethod = 'Transfer Bank',
-  }) async {
-    try {
-      await _repository.markAsPaidPending(
-        groupId: groupId,
-        billId: billId,
-        debtorUid: debtorUid,
-        paymentMethod: paymentMethod,
-      );
-      emit(
-        state.copyWith(
-          actionMessage:
-              'Konfirmasi bayar ($paymentMethod) terkirim! Tinggal tunggu dicek sama yang bayar dulu.',
-        ),
-      );
-    } on AppAuthException catch (e) {
-      emit(state.copyWith(actionMessage: e.message, isError: true));
-    }
-  }
-
-  /// Pembuat tagihan memverifikasi (lunas) atau menolak klaim pembayaran
+  /// Pembuat tagihan memverifikasi (lunas) atau menolak klaim pembayaran langsung
   Future<void> verifyOrReject({
     required String groupId,
     required String billId,
@@ -113,31 +113,50 @@ class SettlementCubit extends Cubit<SettlementViewState> {
               : 'Pembayaran ditolak. Temanmu sudah diberi tahu lewat notifikasi.',
         ),
       );
-    } on AppAuthException catch (e) {
-      emit(state.copyWith(actionMessage: e.message, isError: true));
+    } catch (e) {
+      emit(
+        state.copyWith(
+          actionMessage: AppAuthException.friendlyMessage(
+            e,
+            fallback: 'Gagal memproses status pembayaran. Coba lagi ya.',
+          ),
+          isError: true,
+        ),
+      );
     }
   }
 
-  /// Peserta mengulang konfirmasi pembayaran
-  Future<void> resetRejectedToUnpaid({
+  /// Yang Bayar Dulu menerima atau menolak pembayaran Utang Bareng yang masuk
+  Future<void> resolveDebtPayment({
     required String groupId,
-    required String billId,
-    required String debtorUid,
+    required String paymentId,
+    required String requesterUid,
+    required bool approve,
   }) async {
     try {
-      await _repository.resetRejectedToUnpaid(
+      await _debtLedgerRepository.resolvePayment(
         groupId: groupId,
-        billId: billId,
-        debtorUid: debtorUid,
+        paymentId: paymentId,
+        requesterUid: requesterUid,
+        approve: approve,
       );
       emit(
         state.copyWith(
-          actionMessage:
-              'Status dikembalikan ke belum bayar. Kamu bisa konfirmasi lagi setelah transfer.',
+          actionMessage: approve
+              ? 'Pembayaran diterima dan otomatis dialokasikan!'
+              : 'Pembayaran ditolak. Temanmu sudah diberi tahu.',
         ),
       );
-    } on AppAuthException catch (e) {
-      emit(state.copyWith(actionMessage: e.message, isError: true));
+    } catch (e) {
+      emit(
+        state.copyWith(
+          actionMessage: AppAuthException.friendlyMessage(
+            e,
+            fallback: 'Gagal memproses pembayaran. Coba lagi sebentar ya.',
+          ),
+          isError: true,
+        ),
+      );
     }
   }
 
@@ -160,14 +179,23 @@ class SettlementCubit extends Cubit<SettlementViewState> {
           actionMessage: 'Pengingat ramah sudah dikirim ke temanmu!',
         ),
       );
-    } on AppAuthException catch (e) {
-      emit(state.copyWith(actionMessage: e.message, isError: true));
+    } catch (e) {
+      emit(
+        state.copyWith(
+          actionMessage: AppAuthException.friendlyMessage(
+            e,
+            fallback: 'Gagal mengirim pengingat. Coba lagi sebentar ya.',
+          ),
+          isError: true,
+        ),
+      );
     }
   }
 
   @override
   Future<void> close() {
     _billSub?.cancel();
+    _pendingSub?.cancel();
     return super.close();
   }
 }
