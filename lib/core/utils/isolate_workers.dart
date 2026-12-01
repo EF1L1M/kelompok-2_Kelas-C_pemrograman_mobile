@@ -118,9 +118,11 @@ class IsolateWorkers {
             );
     }
 
-    // Grayscale meningkatkan kontras teks hitam di kertas thermal.
+    // Grayscale + peningkatan kontras ringan agar tulisan tipis kertas thermal
+    // lebih tajam terbaca oleh AI maupun OCR on-device.
     image = img.grayscale(image);
-    return img.encodeJpg(image, quality: 85);
+    image = img.contrast(image, contrast: 118);
+    return img.encodeJpg(image, quality: 88);
   }
 
   static ParsedReceiptDraft _draftFromPayload(

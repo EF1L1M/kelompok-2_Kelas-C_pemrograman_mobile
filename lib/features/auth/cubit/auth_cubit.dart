@@ -59,6 +59,7 @@ class AuthCubit extends Cubit<AuthState> with ChangeNotifier {
         if (current is! AuthAuthenticated ||
             current.user.uid != user.uid ||
             current.user.fullName != user.fullName ||
+            current.user.photoUrl != user.photoUrl ||
             current.user.paymentInfo != user.paymentInfo) {
           emit(
             AuthAuthenticated(
@@ -116,12 +117,15 @@ class AuthCubit extends Cubit<AuthState> with ChangeNotifier {
         password: password,
       );
       _emitFromSessionSnapshot(snapshot);
-    } on AppAuthException catch (e) {
-      emit(AuthError(e.message));
-      emit(const AuthUnauthenticated(showOnboardingFirst: false));
-      notifyListeners();
     } catch (e) {
-      emit(AuthError('Gagal masuk: $e'));
+      emit(
+        AuthError(
+          AppAuthException.friendlyMessage(
+            e,
+            fallback: 'Gagal masuk. Periksa email, sandi, dan koneksimu ya.',
+          ),
+        ),
+      );
       emit(const AuthUnauthenticated(showOnboardingFirst: false));
       notifyListeners();
     }
@@ -132,12 +136,15 @@ class AuthCubit extends Cubit<AuthState> with ChangeNotifier {
     try {
       final snapshot = await _authRepository.signInWithGoogle();
       _emitFromSessionSnapshot(snapshot);
-    } on AppAuthException catch (e) {
-      emit(AuthError(e.message));
-      emit(const AuthUnauthenticated(showOnboardingFirst: false));
-      notifyListeners();
     } catch (e) {
-      emit(AuthError('Gagal masuk dengan Google: $e'));
+      emit(
+        AuthError(
+          AppAuthException.friendlyMessage(
+            e,
+            fallback: 'Gagal masuk dengan Google. Coba lagi sebentar ya.',
+          ),
+        ),
+      );
       emit(const AuthUnauthenticated(showOnboardingFirst: false));
       notifyListeners();
     }
@@ -156,12 +163,15 @@ class AuthCubit extends Cubit<AuthState> with ChangeNotifier {
         password: password,
       );
       _emitFromSessionSnapshot(snapshot);
-    } on AppAuthException catch (e) {
-      emit(AuthError(e.message));
-      emit(const AuthUnauthenticated(showOnboardingFirst: false));
-      notifyListeners();
     } catch (e) {
-      emit(AuthError('Gagal mendaftar: $e'));
+      emit(
+        AuthError(
+          AppAuthException.friendlyMessage(
+            e,
+            fallback: 'Gagal mendaftar. Coba lagi sebentar ya.',
+          ),
+        ),
+      );
       emit(const AuthUnauthenticated(showOnboardingFirst: false));
       notifyListeners();
     }
@@ -177,10 +187,11 @@ class AuthCubit extends Cubit<AuthState> with ChangeNotifier {
       }
       _emitFromSessionSnapshot(AuthSessionVerified(verifiedUser));
       return null;
-    } on AppAuthException catch (e) {
-      return e.message;
     } catch (e) {
-      return 'Gagal memeriksa verifikasi email: $e';
+      return AppAuthException.friendlyMessage(
+        e,
+        fallback: 'Gagal memeriksa verifikasi email. Coba lagi sebentar ya.',
+      );
     }
   }
 
@@ -188,10 +199,11 @@ class AuthCubit extends Cubit<AuthState> with ChangeNotifier {
     try {
       await _authRepository.resendVerificationEmail();
       return null;
-    } on AppAuthException catch (e) {
-      return e.message;
     } catch (e) {
-      return 'Gagal mengirim ulang email verifikasi: $e';
+      return AppAuthException.friendlyMessage(
+        e,
+        fallback: 'Gagal mengirim ulang email verifikasi. Coba lagi ya.',
+      );
     }
   }
 
@@ -206,10 +218,11 @@ class AuthCubit extends Cubit<AuthState> with ChangeNotifier {
       );
       _emitFromSessionSnapshot(AuthSessionVerified(updated));
       return null;
-    } on AppAuthException catch (e) {
-      return e.message;
     } catch (e) {
-      return 'Gagal memperbarui profil: $e';
+      return AppAuthException.friendlyMessage(
+        e,
+        fallback: 'Gagal memperbarui profil. Coba lagi sebentar ya.',
+      );
     }
   }
 
@@ -217,16 +230,33 @@ class AuthCubit extends Cubit<AuthState> with ChangeNotifier {
     try {
       await _authRepository.sendPasswordResetEmail(email);
       return null;
-    } on AppAuthException catch (e) {
-      return e.message;
     } catch (e) {
-      return 'Gagal mengirim tautan reset kata sandi: $e';
+      return AppAuthException.friendlyMessage(
+        e,
+        fallback: 'Gagal mengirim tautan reset kata sandi. Coba lagi ya.',
+      );
     }
   }
 
   Future<void> signOut() async {
     await _authRepository.markOnboardingComplete();
     await _authRepository.signOut();
+  }
+
+  /// Menghapus akun permanen. Mengembalikan `null` jika berhasil, atau pesan error ramah.
+  Future<String?> deleteAccount() async {
+    try {
+      await _authRepository.deleteAccount();
+      await _authRepository.markOnboardingComplete();
+      emit(const AuthUnauthenticated(showOnboardingFirst: false));
+      notifyListeners();
+      return null;
+    } catch (e) {
+      return AppAuthException.friendlyMessage(
+        e,
+        fallback: 'Gagal menghapus akun. Coba lagi sebentar ya.',
+      );
+    }
   }
 
   @override

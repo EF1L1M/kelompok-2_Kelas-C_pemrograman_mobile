@@ -20,9 +20,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     {
       'icon': Icons.document_scanner_rounded,
       'badge': 'Catat Struk & Kurs Otomatis',
-      'title': 'Catat atau pindai struk,\nkurs otomatis.',
+      'title': 'Foto atau catat struk,\nkurs otomatis.',
       'desc':
-          'Isi cepat dari contoh struk atau catat menu nongkrong dan liburan luar negeri, lalu ubah otomatis ke Rupiah tanpa hitung manual.',
+          'Foto struk makan bareng atau belanja luar negeri, lalu menu, pajak, dan kurs otomatis terisi dalam Rupiah tanpa hitung manual.',
       'blobBg': AppTheme.sageWash,
       'accent': AppTheme.primaryEmerald,
       'pillA': 'USD → IDR',

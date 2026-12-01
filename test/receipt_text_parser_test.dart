@@ -150,4 +150,39 @@ void main() {
     ]);
     expect(rows, ['Niku Udon 124.000', 'Ocha 14.000']);
   });
+
+  test(
+      'Menolak teks ngasal OCR, footer EDC/telepon, tahun, kode pos, dan anomali harga',
+      () {
+    final payload = parser.parse(const [
+      'KEDAI KOPI NUSANTARA',
+      'Makassar 90245',
+      'WA: 0812-3456-7890',
+      'Buka 08.00 - 22.00',
+      'Est 2026',
+      'a!@# k 1500',
+      'No. 4123',
+      '8991234567890 Kopi Susu Aren 22.000',
+      'Pisang Goreng Keju 18.000',
+      'Anomali Salah Baca 950.000',
+      'Subtotal 40.000',
+      'TOTAL 40.000',
+      'QRIS 40.000',
+      'Ref: 88219402',
+      'Appr Code 654321',
+      'BCA EDC 40.000',
+      'Promo Member 15.000',
+      'Hotline 021-8899776',
+    ]);
+
+    expect(payload['merchant_title'], 'KEDAI KOPI NUSANTARA');
+    expect(payload['printed_subtotal'], 40000);
+    expect(payload['discount'], 0);
+    final items = _items(payload);
+    expect(items.map((i) => i['name']), [
+      'Kopi Susu Aren',
+      'Pisang Goreng Keju',
+    ]);
+    expect(items.map((i) => i['unit_price']), [22000, 18000]);
+  });
 }

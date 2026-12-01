@@ -40,8 +40,7 @@ service cloud.firestore {
     // 1. Entitas USERS & USER_DEVICES (D1)
     match /users/{uid} {
       allow read: if isAuthenticated();
-      allow create, update: if isOwner(uid);
-      allow delete: if false;
+      allow create, update, delete: if isOwner(uid);
 
       match /devices/{deviceId} {
         allow read, write: if isOwner(uid);
@@ -153,20 +152,29 @@ service cloud.firestore {
         }
       }
 
-      // 3b. Entitas DEBT_PAYMENTS: pembayaran utang total / sebagian ke penalang
-      // (fitur Utang & Piutang). Anggota hanya boleh membuat pembayaran atas
-      // namanya sendiri berstatus pending; hanya penerima (penalang) yang boleh
-      // mengubah status menjadi confirmed / rejected tanpa mengubah nominal.
+      // 3b. Entitas DEBT_PAYMENTS: pembayaran utang total / sebagian ke Yang Bayar Dulu
+      // (fitur Utang Bareng). Anggota hanya boleh membuat pembayaran atas
+      // namanya sendiri berstatus pending; penerima boleh mencatat pelunasan langsung
+      // (confirmed) saat menandai lunas manual atau memproses pembayaran pending.
       match /payments/{paymentId} {
         allow read: if isMember(gid);
         allow create: if isMember(gid) &&
-          request.resource.data.payer_uid == request.auth.uid &&
-          request.resource.data.payee_uid is string &&
-          request.resource.data.payee_uid != request.auth.uid &&
-          exists(/databases/$(database)/documents/groups/$(gid)/members/$(request.resource.data.payee_uid)) &&
-          request.resource.data.status == 'pending' &&
           request.resource.data.amount_idr is number &&
-          request.resource.data.amount_idr > 0;
+          request.resource.data.amount_idr > 0 && (
+            (
+              request.resource.data.payer_uid == request.auth.uid &&
+              request.resource.data.payee_uid is string &&
+              request.resource.data.payee_uid != request.auth.uid &&
+              exists(/databases/$(database)/documents/groups/$(gid)/members/$(request.resource.data.payee_uid)) &&
+              request.resource.data.status == 'pending'
+            ) || (
+              request.resource.data.payee_uid == request.auth.uid &&
+              request.resource.data.payer_uid is string &&
+              request.resource.data.payer_uid != request.auth.uid &&
+              exists(/databases/$(database)/documents/groups/$(gid)/members/$(request.resource.data.payer_uid)) &&
+              request.resource.data.status == 'confirmed'
+            )
+          );
         allow update: if isMember(gid) &&
           resource.data.payee_uid == request.auth.uid &&
           resource.data.status == 'pending' &&
@@ -174,7 +182,16 @@ service cloud.firestore {
           request.resource.data.amount_idr == resource.data.amount_idr &&
           request.resource.data.payer_uid == resource.data.payer_uid &&
           request.resource.data.payee_uid == resource.data.payee_uid;
-        allow delete: if false;
+        // Hanya Group Admin yang boleh menghapus saat proses hapus grup
+        allow delete: if isGroupAdmin(gid);
+      }
+
+      // 3c. Log cooldown pengingat ramah (anti-spam lintas sesi & perangkat)
+      match /reminder_logs/{logId} {
+        allow read: if isMember(gid);
+        allow create, update: if isMember(gid) &&
+          request.resource.data.sender_uid == request.auth.uid;
+        allow delete: if isGroupAdmin(gid);
       }
     }
 

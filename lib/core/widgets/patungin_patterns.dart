@@ -972,3 +972,62 @@ class OverlappingAvatarStack extends StatelessWidget {
     );
   }
 }
+
+/// Avatar pengguna yang menampilkan foto profil (mis. dari akun Google) bila
+/// tersedia dan otomatis kembali ke inisial berwarna jika foto kosong/gagal muat.
+class UserAvatar extends StatelessWidget {
+  final String initials;
+  final String photoUrl;
+  final double radius;
+  final Color backgroundColor;
+  final Color foregroundColor;
+  final double? fontSize;
+
+  const UserAvatar({
+    super.key,
+    required this.initials,
+    required this.photoUrl,
+    this.radius = 20,
+    required this.backgroundColor,
+    required this.foregroundColor,
+    this.fontSize,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmedUrl = photoUrl.trim();
+    final fallback = Text(
+      initials,
+      style: TextStyle(
+        color: foregroundColor,
+        fontWeight: FontWeight.w900,
+        fontSize: fontSize ?? (radius * 0.65),
+      ),
+    );
+
+    if (trimmedUrl.isEmpty) {
+      return CircleAvatar(
+        radius: radius,
+        backgroundColor: backgroundColor,
+        child: fallback,
+      );
+    }
+
+    final size = radius * 2;
+    return ClipOval(
+      child: Container(
+        width: size,
+        height: size,
+        color: backgroundColor,
+        alignment: Alignment.center,
+        child: Image.network(
+          trimmedUrl,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => fallback,
+        ),
+      ),
+    );
+  }
+}

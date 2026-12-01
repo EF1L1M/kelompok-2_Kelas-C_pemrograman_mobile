@@ -148,7 +148,12 @@ class _AuthActionScreenState extends State<AuthActionScreen>
       setState(() => _isSubmitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Gagal menyimpan kata sandi baru: $e'),
+          content: Text(
+            AppAuthException.friendlyMessage(
+              e,
+              fallback: 'Gagal menyimpan kata sandi baru. Coba lagi sebentar ya.',
+            ),
+          ),
           backgroundColor: AppTheme.statusRejected,
         ),
       );

@@ -259,19 +259,28 @@ class DebtLedgerRepository {
   CollectionReference<Map<String, dynamic>> get _usersCol =>
       _firestore.collection('users');
 
+  static const Duration _profileCacheTtl = Duration(seconds: 15);
   final Map<String, AppUser> _profileCache = {};
+  final Map<String, DateTime> _profileCacheFetchedAt = {};
 
   Future<Map<String, AppUser>> _profilesFor(Iterable<String> uids) async {
-    final missing = uids.where((u) => !_profileCache.containsKey(u)).toSet();
+    final now = DateTime.now();
+    final staleOrMissing = uids.where((u) {
+      final fetchedAt = _profileCacheFetchedAt[u];
+      if (!_profileCache.containsKey(u) || fetchedAt == null) return true;
+      return now.difference(fetchedAt) > _profileCacheTtl;
+    }).toSet();
+
     await Future.wait(
-      missing.map((uid) async {
+      staleOrMissing.map((uid) async {
         try {
           final doc = await _usersCol.doc(uid).get();
           if (doc.exists && doc.data() != null) {
             _profileCache[uid] = AppUser.fromMap(doc.data()!, docId: doc.id);
+            _profileCacheFetchedAt[uid] = DateTime.now();
           }
         } catch (_) {
-          // Profil gagal dimuat -> tampilkan nama cadangan "Anggota".
+          // Profil gagal dimuat -> pertahankan cache lama atau nama cadangan "Anggota".
         }
       }),
     );
@@ -349,6 +358,116 @@ class DebtLedgerRepository {
       },
     );
     return controller.stream;
+  }
+
+  /// Stream real-time seluruh pembayaran berstatus `pending` dalam satu grup.
+  Stream<List<DebtPaymentModel>> watchGroupPendingPayments(String groupId) {
+    return _paymentsCol(groupId)
+        .where('status', isEqualTo: DebtPaymentStatus.pending.name)
+        .snapshots()
+        .map(
+          (snap) => snap.docs
+              .map((d) => DebtPaymentModel.fromMap(d.data(), docId: d.id))
+              .toList()
+            ..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
+        );
+  }
+
+  /// Stream real-time seluruh pembayaran berstatus `pending` lintas grup pengguna.
+  Stream<List<DebtPaymentModel>> watchPendingPaymentsForGroups(
+    List<GroupModel> groups,
+  ) {
+    if (groups.isEmpty) {
+      return Stream.value(const []);
+    }
+
+    late StreamController<List<DebtPaymentModel>> controller;
+    final Map<String, List<DebtPaymentModel>> byGroup = {};
+    final List<StreamSubscription<List<DebtPaymentModel>>> subs = [];
+
+    void emitCombined() {
+      if (controller.isClosed) return;
+      final combined = byGroup.values.expand((list) => list).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      controller.add(combined);
+    }
+
+    controller = StreamController<List<DebtPaymentModel>>(
+      onListen: () {
+        for (final group in groups) {
+          byGroup[group.groupId] = const [];
+          final sub = watchGroupPendingPayments(group.groupId).listen(
+            (payments) {
+              byGroup[group.groupId] = payments;
+              emitCombined();
+            },
+            onError: (_) {
+              byGroup[group.groupId] = const [];
+              emitCombined();
+            },
+          );
+          subs.add(sub);
+        }
+      },
+      onCancel: () async {
+        for (final sub in subs) {
+          await sub.cancel();
+        }
+      },
+    );
+
+    return controller.stream;
+  }
+
+  static const Duration reminderCooldown = Duration(hours: 6);
+
+  /// Memastikan pengingat ramah ke anggota yang sama tidak dispam lintas sesi/perangkat.
+  /// Melempar [AppAuthException] jika pengingat sebelumnya dikirim < 6 jam yang lalu.
+  static Future<void> enforceAndRecordReminderCooldown({
+    required FirebaseFirestore firestore,
+    required String groupId,
+    required String senderUid,
+    required String receiverUid,
+  }) async {
+    final logRef = firestore
+        .collection('groups')
+        .doc(groupId)
+        .collection('reminder_logs')
+        .doc('${senderUid}_$receiverUid');
+
+    final now = DateTime.now();
+    final snap = await logRef.get();
+    if (snap.exists && snap.data() != null) {
+      final raw = snap.data()!['last_sent_at'];
+      DateTime? lastSent;
+      if (raw is Timestamp) {
+        lastSent = raw.toDate();
+      } else if (raw is String) {
+        lastSent = DateTime.tryParse(raw);
+      }
+      if (lastSent != null) {
+        final elapsed = now.difference(lastSent);
+        if (elapsed < reminderCooldown) {
+          final remaining = reminderCooldown - elapsed;
+          final hours = remaining.inHours;
+          final mins = remaining.inMinutes % 60;
+          final waitLabel = hours > 0
+              ? (mins > 0 ? '$hours jam $mins menit' : '$hours jam')
+              : '${math.max(1, mins)} menit';
+          throw AppAuthException(
+            code: 'reminder-cooldown',
+            message:
+                'Kamu baru saja mengirim pengingat ke teman ini. Tunggu $waitLabel lagi ya biar tidak mengganggu.',
+          );
+        }
+      }
+    }
+
+    await logRef.set({
+      'sender_uid': senderUid,
+      'receiver_uid': receiverUid,
+      'last_sent_at': now.toIso8601String(),
+    });
   }
 
   Future<List<BillModel>> _billsByCreditor(
@@ -455,7 +574,7 @@ class DebtLedgerRepository {
         type: NotifType.debtPaymentClaim,
         message: isFull
             ? '$payerName melunasi seluruh utangnya ${amount.toRupiah()}$viaMethod. '
-                'Cek lalu konfirmasi di menu Utang & Piutang.'
+                'Cek lalu konfirmasi di menu Utang Bareng.'
             : '$payerName membayar ${amount.toRupiah()}$viaMethod dari total '
                 '${outstanding.toRupiah()}. Sisa setelah dikonfirmasi: '
                 '${remainingAfter.toRupiah()}.',
@@ -518,54 +637,98 @@ class DebtLedgerRepository {
         return;
       }
 
+      if (payment.amountIdr > outstandingBefore + 0.5) {
+        throw AppAuthException(
+          code: 'amount-exceeds-outstanding',
+          message:
+              'Nominal pembayaran (${payment.amountIdr.toRupiah()}) melebihi sisa utang saat ini (${outstandingBefore.toRupiah()}). Tolak pembayaran ini agar temanmu bisa kirim nominal terbaru.',
+        );
+      }
+
       final allocations = DebtLedgerCalculator.allocateFifo(
         amountIdr: payment.amountIdr,
         linesOldestFirst: lines,
       );
 
-      final batch = _firestore.batch();
-      for (final line in lines) {
-        final alloc = allocations[line.bill.billId];
-        if (alloc == null) continue;
-
-        final debtor = payment.payerUid;
-        final newPaid = line.paidIdr + alloc;
-        final fullyPaid = newPaid >= line.totalDueIdr - 0.5;
-        final PaymentStatus newStatus = fullyPaid
-            ? PaymentStatus.paid
-            : (line.status == PaymentStatus.rejected
-                ? PaymentStatus.unpaid
-                : line.status);
-
-        // Status tagihan menjadi `settled` bila semua peserta sudah lunas.
-        final allSettled = line.bill.participantSummaries.values.every(
-          (s) => s.debtorUid == debtor
-              ? fullyPaid
-              : s.paymentStatus == PaymentStatus.paid || s.outstandingIdr <= 0.5,
+      // Jalankan dalam transaksi atomik agar konfirmasi ganda tidak terjadi
+      await _firestore.runTransaction((tx) async {
+        final freshPaymentSnap = await tx.get(paymentRef);
+        if (!freshPaymentSnap.exists || freshPaymentSnap.data() == null) {
+          throw const AppAuthException(
+            code: 'payment-not-found',
+            message: 'Data pembayaran tidak ditemukan.',
+          );
+        }
+        final freshStatus = DebtPaymentStatus.fromString(
+          (freshPaymentSnap.data()!['status'] as String?) ?? 'pending',
         );
+        if (freshStatus != DebtPaymentStatus.pending) {
+          throw const AppAuthException(
+            code: 'already-resolved',
+            message: 'Pembayaran ini sudah diproses sebelumnya.',
+          );
+        }
 
-        final billRef = _billsCol(groupId).doc(line.bill.billId);
-        final partRef = billRef.collection('participants').doc(debtor);
-        batch.update(partRef, {
-          'paid_amount_idr': fullyPaid ? line.totalDueIdr : newPaid,
-          'payment_status': newStatus.name,
-          'payment_method': payment.method,
-          if (fullyPaid) 'verified_at': now.toIso8601String(),
+        // Baca seluruh dokumen tagihan terkait terlebih dahulu di dalam transaksi
+        final Map<String, BillModel> freshBills = {};
+        for (final line in lines) {
+          if (!allocations.containsKey(line.bill.billId)) continue;
+          final billSnap = await tx.get(_billsCol(groupId).doc(line.bill.billId));
+          if (billSnap.exists && billSnap.data() != null) {
+            freshBills[line.bill.billId] =
+                BillModel.fromMap(billSnap.data()!, docId: billSnap.id);
+          }
+        }
+
+        for (final line in lines) {
+          final alloc = allocations[line.bill.billId];
+          final freshBill = freshBills[line.bill.billId];
+          if (alloc == null || freshBill == null) continue;
+
+          final debtor = payment.payerUid;
+          final freshSummary = freshBill.participantSummaries[debtor];
+          final currentPaid = freshSummary?.paidAmountIdr ?? line.paidIdr;
+          final currentDue = freshSummary?.totalDueIdr ?? line.totalDueIdr;
+          final newPaid = math.min(currentDue, currentPaid + alloc).toDouble();
+          final fullyPaid = newPaid >= currentDue - 0.5;
+          final currentStatus = freshSummary?.paymentStatus ?? line.status;
+          final PaymentStatus newStatus = fullyPaid
+              ? PaymentStatus.paid
+              : (currentStatus == PaymentStatus.rejected
+                  ? PaymentStatus.unpaid
+                  : currentStatus);
+
+          // Status tagihan menjadi `settled` bila semua peserta sudah lunas.
+          final allSettled = freshBill.participantSummaries.values.every(
+            (s) => s.debtorUid == debtor
+                ? fullyPaid
+                : s.paymentStatus == PaymentStatus.paid ||
+                    s.outstandingIdr <= 0.5,
+          );
+
+          final billRef = _billsCol(groupId).doc(line.bill.billId);
+          final partRef = billRef.collection('participants').doc(debtor);
+          tx.update(partRef, {
+            'paid_amount_idr': fullyPaid ? currentDue : newPaid,
+            'payment_status': newStatus.name,
+            'payment_method': payment.method,
+            if (fullyPaid) 'verified_at': now.toIso8601String(),
+          });
+          tx.update(billRef, {
+            'participant_summaries.$debtor.paid_amount_idr':
+                fullyPaid ? currentDue : newPaid,
+            'participant_summaries.$debtor.payment_status': newStatus.name,
+            'status':
+                allSettled ? BillStatus.settled.name : BillStatus.open.name,
+          });
+        }
+
+        tx.update(paymentRef, {
+          'status': DebtPaymentStatus.confirmed.name,
+          'resolved_at': now.toIso8601String(),
+          'allocations': allocations,
         });
-        batch.update(billRef, {
-          'participant_summaries.$debtor.paid_amount_idr':
-              fullyPaid ? line.totalDueIdr : newPaid,
-          'participant_summaries.$debtor.payment_status': newStatus.name,
-          'status':
-              allSettled ? BillStatus.settled.name : BillStatus.open.name,
-        });
-      }
-      batch.update(paymentRef, {
-        'status': DebtPaymentStatus.confirmed.name,
-        'resolved_at': now.toIso8601String(),
-        'allocations': allocations,
       });
-      await batch.commit();
 
       final allocated = allocations.values.fold<double>(0, (s, v) => s + v);
       final remaining = math.max(0, outstandingBefore - allocated).toDouble();
@@ -587,7 +750,7 @@ class DebtLedgerRepository {
     }
   }
 
-  /// Aksi Penalang: mengingatkan anggota tentang total sisa utangnya.
+  /// Aksi Yang Bayar Dulu: mengingatkan anggota tentang total sisa utangnya.
   Future<void> sendDebtReminder({
     required String groupId,
     required String creditorUid,
@@ -595,6 +758,12 @@ class DebtLedgerRepository {
     required double outstandingIdr,
   }) async {
     try {
+      await enforceAndRecordReminderCooldown(
+        firestore: _firestore,
+        groupId: groupId,
+        senderUid: creditorUid,
+        receiverUid: debtorUid,
+      );
       final creditorName = await _nameOf(creditorUid);
       await _notify(
         receiverUid: debtorUid,
@@ -605,6 +774,8 @@ class DebtLedgerRepository {
             'Pengingat ramah dari $creditorName: total utangmu saat ini '
             '${outstandingIdr.toRupiah()}. Bisa dibayar lunas atau sebagian.',
       );
+    } on AppAuthException {
+      rethrow;
     } on FirebaseException catch (e) {
       throw AppAuthException.fromFirebaseCode(e.code);
     }

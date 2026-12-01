@@ -387,7 +387,15 @@ class AuthRepository {
     try {
       final snapshot = await docRef.get();
       if (snapshot.exists && snapshot.data() != null) {
-        return AppUser.fromMap(snapshot.data()!, docId: fbUser.uid);
+        var existing = AppUser.fromMap(snapshot.data()!, docId: fbUser.uid);
+        final fbPhoto = (fbUser.photoURL ?? '').trim();
+        if (existing.photoUrl.isEmpty && fbPhoto.isNotEmpty) {
+          existing = existing.copyWith(photoUrl: fbPhoto);
+          try {
+            await docRef.set({'photo_url': fbPhoto}, SetOptions(merge: true));
+          } catch (_) {}
+        }
+        return existing;
       }
     } catch (_) {
       // Fallback jika Firestore sedang tidak dapat dijangkau sesaat
@@ -453,5 +461,107 @@ class AuthRepository {
     await _auth.signOut();
     _currentUser = null;
     _activeFcmToken = 'fcm_token_unregistered';
+  }
+
+  /// Hapus akun pengguna secara permanen (F2).
+  /// Ditolak jika masih menjadi Admin Grup atau masih memiliki tagihan/pembayaran
+  /// yang belum lunas agar data grup teman lain tidak rusak.
+  Future<void> deleteAccount() async {
+    final fbUser = _auth.currentUser;
+    if (fbUser == null) {
+      throw AppAuthException.fromFirebaseCode('user-not-found');
+    }
+    final uid = fbUser.uid;
+
+    try {
+      final groupsSnap = await _firestore
+          .collection('groups')
+          .where('member_uids', arrayContains: uid)
+          .get();
+
+      for (final gDoc in groupsSnap.docs) {
+        final group = GroupModel.fromMap(gDoc.data(), docId: gDoc.id);
+        if (group.adminUid == uid) {
+          throw AppAuthException(
+            code: 'has-owned-groups',
+            message:
+                'Hapus dulu grup yang kamu kelola ("${group.groupName}") sebelum menghapus akun ya.',
+          );
+        }
+
+        // Cek apakah ada tagihan belum lunas yang melibatkan pengguna ini
+        final billsSnap = await gDoc.reference.collection('bills').get();
+        for (final bDoc in billsSnap.docs) {
+          final bill = BillModel.fromMap(bDoc.data(), docId: bDoc.id);
+          if (bill.creatorUid == uid) {
+            final othersUnpaid = bill.participantSummaries.values.any(
+              (p) => p.debtorUid != uid && p.outstandingIdr > 0.5,
+            );
+            if (othersUnpaid) {
+              throw AppAuthException(
+                code: 'has-unsettled-debts',
+                message:
+                    'Masih ada tagihan "${bill.title}" di "${group.groupName}" yang belum selesai. Selesaikan dulu sebelum menghapus akun ya.',
+              );
+            }
+          } else {
+            final myPart = bill.participantSummaries[uid];
+            if (myPart != null && myPart.outstandingIdr > 0.5) {
+              throw AppAuthException(
+                code: 'has-unsettled-debts',
+                message:
+                    'Kamu masih punya sisa pembayaran di "${bill.title}" (${group.groupName}). Selesaikan dulu sebelum menghapus akun ya.',
+              );
+            }
+          }
+        }
+
+        // Cek pembayaran pending yang melibatkan pengguna ini
+        final pendingPaySnap = await gDoc.reference
+            .collection('payments')
+            .where('status', isEqualTo: DebtPaymentStatus.pending.name)
+            .get();
+        final hasPendingPay = pendingPaySnap.docs.any((d) {
+          final data = d.data();
+          return data['payer_uid'] == uid || data['payee_uid'] == uid;
+        });
+        if (hasPendingPay) {
+          throw AppAuthException(
+            code: 'has-pending-payments',
+            message:
+                'Masih ada pembayaran yang menunggu dicek di "${group.groupName}". Selesaikan dulu sebelum menghapus akun ya.',
+          );
+        }
+      }
+
+      // Keluarkan dari grup yang sudah beres semua tagihannya
+      for (final gDoc in groupsSnap.docs) {
+        final batch = _firestore.batch();
+        batch.update(gDoc.reference, {
+          'member_uids': FieldValue.arrayRemove([uid]),
+        });
+        batch.delete(gDoc.reference.collection('members').doc(uid));
+        await batch.commit();
+      }
+
+      // Hapus perangkat terdaftar & profil pengguna di Firestore
+      final userRef = _firestore.collection('users').doc(uid);
+      final devicesSnap = await userRef.collection('devices').get();
+      for (final dDoc in devicesSnap.docs) {
+        await dDoc.reference.delete();
+      }
+      await userRef.delete();
+
+      // Terakhir, hapus kredensial akun di Firebase Auth
+      await fbUser.delete();
+      _currentUser = null;
+      _activeFcmToken = 'fcm_token_unregistered';
+    } on AppAuthException {
+      rethrow;
+    } on FirebaseAuthException catch (e) {
+      throw AppAuthException.fromFirebaseCode(e.code);
+    } on FirebaseException catch (e) {
+      throw AppAuthException.fromFirebaseCode(e.code);
+    }
   }
 }

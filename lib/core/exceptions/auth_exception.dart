@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'package:firebase_core/firebase_core.dart';
+
 // ============================================================================
 // ADVANCE DART: CUSTOM EXCEPTION
 // Menangani error Firebase Auth, Cloud Firestore, dan otorisasi RBAC
@@ -50,6 +53,11 @@ class AppAuthException implements Exception {
           message:
               'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi ya.',
         ),
+      'requires-recent-login' => const AppAuthException(
+          code: 'requires-recent-login',
+          message:
+              'Demi keamanan, keluar lalu masuk ulang dulu sebelum menghapus akun ya.',
+        ),
       'popup-closed-by-user' || 'cancelled-popup-request' => const AppAuthException(
           code: 'popup-closed-by-user',
           message: 'Proses masuk dengan Google dibatalkan.',
@@ -79,11 +87,40 @@ class AppAuthException implements Exception {
           message:
               'Akses ditolak: pastikan emailmu sudah terverifikasi dan kamu punya izin di grup ini.',
         ),
-      _ => AppAuthException(
-          code: code,
-          message: 'Ada kendala ($code). Coba lagi sebentar ya.',
+      _ => const AppAuthException(
+          code: 'unknown',
+          message: 'Terjadi kendala sementara. Coba lagi sebentar ya.',
         ),
     };
+  }
+
+  /// Mengubah error apa pun menjadi pesan ramah Bahasa Indonesia tanpa
+  /// membocorkan teks teknis Dart/Firebase mentah ke layar pengguna.
+  static String friendlyMessage(
+    Object error, {
+    String fallback = 'Terjadi kendala sementara. Coba lagi sebentar ya.',
+  }) {
+    if (error is AppAuthException) return error.message;
+    if (error is FirebaseException) {
+      return AppAuthException.fromFirebaseCode(error.code).message;
+    }
+    if (error is TimeoutException) {
+      return 'Koneksi terlalu lambat. Periksa internetmu lalu coba lagi ya.';
+    }
+    if (error is FormatException && error.message.trim().isNotEmpty) {
+      return error.message.trim();
+    }
+    final raw = error.toString().toLowerCase();
+    if (raw.contains('socketexception') ||
+        raw.contains('network') ||
+        raw.contains('failed host lookup') ||
+        raw.contains('unavailable')) {
+      return 'Belum bisa terhubung ke server. Periksa koneksi internetmu lalu coba lagi.';
+    }
+    if (raw.contains('permission-denied') || raw.contains('permission_denied')) {
+      return AppAuthException.fromFirebaseCode('permission-denied').message;
+    }
+    return fallback;
   }
 
   @override

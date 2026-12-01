@@ -131,10 +131,10 @@ class BillSplitCubit extends Cubit<BillState> {
     final buffer = StringBuffer(
       data.isFromAi
           ? 'AI Gemini membaca $count item dari foto struk. Periksa kembali sebelum disimpan.'
-          : 'OCR membaca $count item dari foto struk. Periksa kembali sebelum disimpan.',
+          : 'OCR offline membaca $count item dari foto struk. Cek ulang nama & harga item sebelum disimpan.',
     );
     if (data.fallbackNote.isNotEmpty) {
-      buffer.write(' (Mode OCR offline: ${data.fallbackNote}.)');
+      buffer.write(' (${data.fallbackNote}.)');
     }
     final printed = data.printedSubtotal;
     if (printed != null && printed > 0) {

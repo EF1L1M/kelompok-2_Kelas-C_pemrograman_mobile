@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -365,17 +366,13 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                 onTap: () => _showProfileSheet(context, activeUser),
                 child: Row(
                   children: [
-                    CircleAvatar(
+                    UserAvatar(
+                      initials: activeUser.initials,
+                      photoUrl: activeUser.photoUrl,
                       radius: 21,
                       backgroundColor: AppTheme.butterWash,
-                      child: Text(
-                        activeUser.initials,
-                        style: const TextStyle(
-                          color: AppTheme.deepForest,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 14,
-                        ),
-                      ),
+                      foregroundColor: AppTheme.deepForest,
+                      fontSize: 14,
                     ),
                     const SizedBox(width: 11),
                     Column(
@@ -435,7 +432,9 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                           ),
                         ),
                         child: Text(
-                          '${groupState.unreadNotifCount}',
+                          groupState.unreadNotifCount > 99
+                              ? '99+'
+                              : '${groupState.unreadNotifCount}',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 10,
@@ -965,18 +964,13 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
             const SizedBox(height: 18),
             Row(
               children: [
-                OrganicPebbleBadge(
-                  size: 56,
-                  color: pal.bg,
-                  variant: 0,
-                  child: Text(
-                    activeUser.initials,
-                    style: TextStyle(
-                      color: pal.fg,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 20,
-                    ),
-                  ),
+                UserAvatar(
+                  initials: activeUser.initials,
+                  photoUrl: activeUser.photoUrl,
+                  radius: 28,
+                  backgroundColor: pal.bg,
+                  foregroundColor: pal.fg,
+                  fontSize: 20,
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -1073,18 +1067,20 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
               icon: const Icon(Icons.edit_outlined, size: 18),
               label: const Text('Edit Profil & Info Rekening'),
             ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                backgroundColor: AppTheme.paperWhite,
+            if (kDebugMode) ...[
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: AppTheme.paperWhite,
+                ),
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  context.push('/code-showcase');
+                },
+                icon: const Icon(Icons.code_rounded, size: 18),
+                label: const Text('Bukti Kode & Arsitektur'),
               ),
-              onPressed: () {
-                Navigator.pop(ctx);
-                context.push('/code-showcase');
-              },
-              icon: const Icon(Icons.code_rounded, size: 18),
-              label: const Text('Bukti Kode & Arsitektur'),
-            ),
+            ],
             const SizedBox(height: 10),
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
@@ -1098,6 +1094,74 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
               },
               icon: const Icon(Icons.logout_rounded),
               label: const Text('Keluar dari Akun'),
+            ),
+            const SizedBox(height: 6),
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                foregroundColor: AppTheme.mutedInk,
+              ),
+              onPressed: () {
+                Navigator.pop(ctx);
+                _showDeleteAccountDialog(context, activeUser);
+              },
+              icon: const Icon(Icons.delete_forever_outlined, size: 18),
+              label: const Text(
+                'Hapus Akun Permanen',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showDeleteAccountDialog(BuildContext context, AppUser activeUser) {
+    bool isDeleting = false;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Hapus Akun Permanen?'),
+          content: Text(
+            'Akun ${activeUser.email} dan profilmu akan dihapus permanen dan tidak bisa dikembalikan.\n\n'
+            'Pastikan kamu sudah menyelesaikan seluruh tagihan serta menghapus grup yang kamu kelola.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: isDeleting ? null : () => Navigator.pop(ctx),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.statusRejected,
+              ),
+              onPressed: isDeleting
+                  ? null
+                  : () async {
+                      setDialogState(() => isDeleting = true);
+                      final err =
+                          await context.read<AuthCubit>().deleteAccount();
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (!context.mounted) return;
+                      if (err != null) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(err),
+                            backgroundColor: AppTheme.statusRejected,
+                          ),
+                        );
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Akunmu sudah dihapus permanen.'),
+                            backgroundColor: AppTheme.primaryEmerald,
+                          ),
+                        );
+                        context.go('/login');
+                      }
+                    },
+              child: Text(isDeleting ? 'Menghapus...' : 'Ya, Hapus Akun'),
             ),
           ],
         ),

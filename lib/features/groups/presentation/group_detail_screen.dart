@@ -11,6 +11,7 @@ import '../../../models/erd_models.dart';
 import '../../../repositories/bill_settlement_repository.dart';
 import '../../../repositories/group_repository.dart';
 import '../../auth/cubit/auth_cubit.dart';
+import '../cubit/group_cubit.dart';
 
 class GroupDetailScreen extends StatefulWidget {
   final String groupId;
@@ -27,6 +28,8 @@ class GroupDetailScreen extends StatefulWidget {
 class _GroupDetailScreenState extends State<GroupDetailScreen>
     with FormValidatorMixin {
   String _statusFilter = 'all'; // all | open | settled
+  final TextEditingController _billSearchCtrl = TextEditingController();
+  String _billSearchQuery = '';
 
   late Stream<GroupModel?> _groupStream;
   late Stream<List<GroupMemberProfile>> _membersStream;
@@ -36,6 +39,12 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
   void initState() {
     super.initState();
     _initStreams();
+  }
+
+  @override
+  void dispose() {
+    _billSearchCtrl.dispose();
+    super.dispose();
   }
 
   @override
@@ -170,15 +179,48 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                 stream: _billsStream,
                 builder: (context, snapshot) {
                   final allBills = snapshot.data ?? const [];
+                  final String query = _billSearchQuery.trim().toLowerCase();
                   final filteredBills = allBills.where((b) {
-                    if (_statusFilter == 'open') {
-                      return b.status == BillStatus.open;
+                    if (_statusFilter == 'open' &&
+                        b.status != BillStatus.open) {
+                      return false;
                     }
-                    if (_statusFilter == 'settled') {
-                      return b.status == BillStatus.settled;
+                    if (_statusFilter == 'settled' &&
+                        b.status != BillStatus.settled) {
+                      return false;
+                    }
+                    if (query.isNotEmpty) {
+                      final matchesTitle =
+                          b.title.toLowerCase().contains(query);
+                      final matchesCurrency =
+                          b.currencyCode.toLowerCase().contains(query);
+                      if (!matchesTitle && !matchesCurrency) return false;
                     }
                     return true;
                   }).toList();
+
+                  final now = DateTime.now();
+                  final double myMonthlySpendingIdr = allBills
+                      .where(
+                        (b) =>
+                            b.createdAt.year == now.year &&
+                            b.createdAt.month == now.month,
+                      )
+                      .fold<double>(
+                        0.0,
+                        (sum, b) =>
+                            sum +
+                            (b.participantSummaries[currentUser.uid]
+                                    ?.totalDueIdr ??
+                                0.0),
+                      );
+                  final int pendingIncomingCount = context
+                      .watch<GroupCubit>()
+                      .state
+                      .pendingIncomingCountForGroup(
+                        widget.groupId,
+                        currentUser.uid,
+                      );
 
                   final groupBalance =
                       settlementRepo.calculateUserBalanceFromBills(
@@ -532,7 +574,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                         ),
                       ),
 
-                      // 1b. Pintasan Utang & Piutang (bayar lunas / sebagian)
+                      // 1b. Pintasan Utang Bareng (bayar lunas / sebagian)
                       SliverToBoxAdapter(
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(18, 4, 18, 6),
@@ -550,8 +592,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                                 ),
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(18),
-                                  border:
-                                      Border.all(color: AppTheme.softBorder),
+                                  border: Border.all(
+                                    color: pendingIncomingCount > 0
+                                        ? AppTheme.honeyAmber
+                                        : AppTheme.softBorder,
+                                  ),
                                 ),
                                 child: Row(
                                   children: [
@@ -565,16 +610,46 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          const Text(
-                                            'Utang & Piutang',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w900,
-                                              fontSize: 14.5,
-                                            ),
+                                          Row(
+                                            children: [
+                                              const Text(
+                                                'Utang Bareng',
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.w900,
+                                                  fontSize: 14.5,
+                                                ),
+                                              ),
+                                              if (pendingIncomingCount > 0) ...[
+                                                const SizedBox(width: 8),
+                                                Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 2,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: AppTheme.butterWash,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                      12,
+                                                    ),
+                                                  ),
+                                                  child: Text(
+                                                    '$pendingIncomingCount perlu dicek',
+                                                    style: const TextStyle(
+                                                      fontSize: 10.5,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      color: Color(0xFF7A4F09),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ],
                                           ),
                                           Text(
-                                            'Utangku ${groupBalance.totalYouOweIdr.toRupiah()} · '
-                                            'Piutangku ${groupBalance.totalOwedToYouIdr.toRupiah()}',
+                                            'Harus Dibayar ${groupBalance.totalYouOweIdr.toRupiah()} · '
+                                            'Harus Diterima ${groupBalance.totalOwedToYouIdr.toRupiah()}',
                                             style: const TextStyle(
                                               fontSize: 12,
                                               color: AppTheme.mutedInk,
@@ -602,7 +677,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                         ),
                       ),
 
-                      // 2. Filter Pil & Header Riwayat Tagihan
+                      // 2. Filter Pil, Pencarian & Ringkasan Pengeluaran Bulanan
                       SliverToBoxAdapter(
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(18, 10, 18, 8),
@@ -622,8 +697,57 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                                       color: AppTheme.darkSlate,
                                     ),
                                   ),
+                                  if (myMonthlySpendingIdr > 0)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.sageWash,
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                      child: Text(
+                                        'Bulan ini: ${myMonthlySpendingIdr.toRupiah()}',
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppTheme.primaryEmerald,
+                                        ),
+                                      ),
+                                    ),
                                 ],
                               ),
+                              if (allBills.isNotEmpty) ...[
+                                const SizedBox(height: 10),
+                                TextField(
+                                  controller: _billSearchCtrl,
+                                  onChanged: (val) =>
+                                      setState(() => _billSearchQuery = val),
+                                  decoration: InputDecoration(
+                                    hintText: 'Cari judul tagihan...',
+                                    isDense: true,
+                                    prefixIcon: const Icon(
+                                      Icons.search_rounded,
+                                      size: 20,
+                                    ),
+                                    suffixIcon: _billSearchQuery.isNotEmpty
+                                        ? IconButton(
+                                            icon: const Icon(
+                                              Icons.close_rounded,
+                                              size: 18,
+                                            ),
+                                            onPressed: () {
+                                              _billSearchCtrl.clear();
+                                              setState(
+                                                () => _billSearchQuery = '',
+                                              );
+                                            },
+                                          )
+                                        : null,
+                                  ),
+                                ),
+                              ],
                               const SizedBox(height: 10),
                               SingleChildScrollView(
                                 scrollDirection: Axis.horizontal,
@@ -682,7 +806,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                                 Text(
                                   allBills.isEmpty
                                       ? 'Belum ada struk dicatat'
-                                      : 'Tidak ada tagihan di filter ini',
+                                      : _billSearchQuery.trim().isNotEmpty
+                                          ? 'Tagihan "${_billSearchQuery.trim()}" tidak ditemukan'
+                                          : 'Tidak ada tagihan di filter ini',
                                   style: const TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w800,
@@ -807,15 +933,12 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                 final pal = PatunginPalette.forKey(m.user.uid);
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: CircleAvatar(
+                  leading: UserAvatar(
+                    initials: m.user.initials,
+                    photoUrl: m.user.photoUrl,
+                    radius: 20,
                     backgroundColor: pal.bg,
-                    child: Text(
-                      m.user.initials,
-                      style: TextStyle(
-                        color: pal.fg,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
+                    foregroundColor: pal.fg,
                   ),
                   title: Text(
                     m.user.fullName,
@@ -902,20 +1025,17 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                               ),
                             );
                           }
-                        } on AppAuthException catch (e) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(e.message),
-                                backgroundColor: AppTheme.statusRejected,
-                              ),
-                            );
-                          }
                         } catch (e) {
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text('Gagal menambahkan anggota: $e'),
+                                content: Text(
+                                  AppAuthException.friendlyMessage(
+                                    e,
+                                    fallback:
+                                        'Gagal menambahkan anggota. Coba lagi sebentar ya.',
+                                  ),
+                                ),
                                 backgroundColor: AppTheme.statusRejected,
                               ),
                             );
@@ -975,20 +1095,17 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                     ),
                   );
                 }
-              } on AppAuthException catch (e) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(e.message),
-                      backgroundColor: AppTheme.statusRejected,
-                    ),
-                  );
-                }
               } catch (e) {
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('Gagal mengeluarkan anggota: $e'),
+                      content: Text(
+                        AppAuthException.friendlyMessage(
+                          e,
+                          fallback:
+                              'Gagal mengeluarkan anggota. Coba lagi sebentar ya.',
+                        ),
+                      ),
                       backgroundColor: AppTheme.statusRejected,
                     ),
                   );
@@ -1039,20 +1156,17 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                   );
                   context.go('/home');
                 }
-              } on AppAuthException catch (e) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(e.message),
-                      backgroundColor: AppTheme.statusRejected,
-                    ),
-                  );
-                }
               } catch (e) {
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('Gagal keluar dari grup: $e'),
+                      content: Text(
+                        AppAuthException.friendlyMessage(
+                          e,
+                          fallback:
+                              'Gagal keluar dari grup. Coba lagi sebentar ya.',
+                        ),
+                      ),
                       backgroundColor: AppTheme.statusRejected,
                     ),
                   );
@@ -1130,20 +1244,17 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                     ),
                   );
                 }
-              } on AppAuthException catch (e) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(e.message),
-                      backgroundColor: AppTheme.statusRejected,
-                    ),
-                  );
-                }
               } catch (e) {
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('Gagal memperbarui grup: $e'),
+                      content: Text(
+                        AppAuthException.friendlyMessage(
+                          e,
+                          fallback:
+                              'Gagal memperbarui grup. Coba lagi sebentar ya.',
+                        ),
+                      ),
                       backgroundColor: AppTheme.statusRejected,
                     ),
                   );
@@ -1186,20 +1297,17 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                       requesterUid: requesterUid,
                     );
                 if (context.mounted) context.go('/home');
-              } on AppAuthException catch (e) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(e.message),
-                      backgroundColor: AppTheme.statusRejected,
-                    ),
-                  );
-                }
               } catch (e) {
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('Gagal menghapus grup: $e'),
+                      content: Text(
+                        AppAuthException.friendlyMessage(
+                          e,
+                          fallback:
+                              'Gagal menghapus grup. Coba lagi sebentar ya.',
+                        ),
+                      ),
                       backgroundColor: AppTheme.statusRejected,
                     ),
                   );
