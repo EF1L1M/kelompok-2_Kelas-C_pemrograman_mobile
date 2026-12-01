@@ -53,9 +53,20 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
         final list = snapshot.data ?? const [];
         final hasUnread = list.any((n) => !n.isRead);
 
+        final isDesktop = ResponsiveLayout.isDesktop(context);
+        final hPad = ResponsiveLayout.horizontalPadding(context);
+
         return Scaffold(
           backgroundColor: AppTheme.warmCream,
           appBar: AppBar(
+            backgroundColor:
+                isDesktop ? AppTheme.paperWhite : AppTheme.warmCream,
+            bottom: isDesktop
+                ? const PreferredSize(
+                    preferredSize: Size.fromHeight(1),
+                    child: Divider(height: 1),
+                  )
+                : null,
             leading: IconButton(
               icon: const Icon(Icons.arrow_back_rounded),
               onPressed: () =>
@@ -81,11 +92,9 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
                 ),
             ],
           ),
-          body: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 740),
-              child: _buildBody(context, snapshot, list, repo),
-            ),
+          body: Padding(
+            padding: EdgeInsets.symmetric(horizontal: isDesktop ? hPad : 0),
+            child: _buildBody(context, snapshot, list, repo),
           ),
         );
       },

@@ -70,27 +70,31 @@ class _RegisterScreenState extends State<RegisterScreen>
 
         return Scaffold(
           backgroundColor: AppTheme.warmCream,
-          appBar: AppBar(
-            leading: IconButton(
-              icon: const Icon(Icons.arrow_back_rounded),
-              onPressed: isLoading ? null : () => context.go('/login'),
-            ),
-            title: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                BagiTigaKanLogo(size: 26),
-                SizedBox(width: 8),
-                BagiTigaKanWordmark(fontSize: 17),
-              ],
-            ),
-          ),
-          body: SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 400),
-                  child: Form(
+          appBar: ResponsiveLayout.isDesktop(context)
+              ? null
+              : AppBar(
+                  leading: IconButton(
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    onPressed: isLoading ? null : () => context.go('/login'),
+                  ),
+                  title: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      BagiTigaKanLogo(size: 26),
+                      SizedBox(width: 8),
+                      BagiTigaKanWordmark(fontSize: 17),
+                    ],
+                  ),
+                ),
+          body: DesktopAuthSplitShell(
+            headline: 'Mulai catat patungan\nlebih rapi hari ini.',
+            formChild: SafeArea(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 400),
+                    child: Form(
                     key: _formKey,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -334,6 +338,7 @@ class _RegisterScreenState extends State<RegisterScreen>
                 ),
               ),
             ),
+          ),
           ),
         );
       },

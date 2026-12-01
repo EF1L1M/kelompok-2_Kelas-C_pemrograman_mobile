@@ -160,13 +160,14 @@ class _AuthActionScreenState extends State<AuthActionScreen>
 
     return Scaffold(
       backgroundColor: AppTheme.warmCream,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
+      body: DesktopAuthSplitShell(
+        formChild: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Row(
@@ -186,6 +187,7 @@ class _AuthActionScreenState extends State<AuthActionScreen>
             ),
           ),
         ),
+      ),
       ),
     );
   }

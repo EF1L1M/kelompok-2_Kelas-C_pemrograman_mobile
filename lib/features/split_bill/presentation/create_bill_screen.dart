@@ -159,9 +159,18 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
           }
         },
         builder: (context, state) {
+          final isDesktop = ResponsiveLayout.isDesktop(context);
           return Scaffold(
             backgroundColor: AppTheme.warmCream,
             appBar: AppBar(
+              backgroundColor:
+                  isDesktop ? AppTheme.paperWhite : AppTheme.warmCream,
+              bottom: isDesktop
+                  ? const PreferredSize(
+                      preferredSize: Size.fromHeight(1),
+                      child: Divider(height: 1),
+                    )
+                  : null,
               leading: IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),
                 onPressed: () => context.canPop()
@@ -244,115 +253,155 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
     String creatorUid,
   ) {
     final bool hasTitle = state.title.trim().isNotEmpty;
+    final bool isDesktop = ResponsiveLayout.isDesktop(context);
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760),
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 10, 18, 100),
-          children: [
-        // 1. Pita Organik Pindai Struk (Smart OCR)
-        _buildOcrRibbon(context, state),
-        const SizedBox(height: 24),
-
-        // 2. Info Tagihan & Mata Uang (Terbuka di atas kertas, tanpa kotak kaku)
-        _buildHeaderAndCurrencySection(context, state),
-        const SizedBox(height: 22),
-        const DashedDivider(),
-        const SizedBox(height: 22),
-
-        // 3. Daftar Item & Pembagian Anggota bergaya Buku Catatan
-        _buildInteractiveItemsSection(context, state),
-        const SizedBox(height: 22),
-        const DashedDivider(),
-        const SizedBox(height: 22),
-
-        // 4. Pajak Restoran, Layanan & Diskon
-        _buildChargesSection(context, state),
-        const SizedBox(height: 26),
-
-        // 5. Ringkasan Pembagian dalam bentuk Struk Kertas Bergerigi!
-        _buildScallopedSplitSummary(context, state, creatorUid),
-        const SizedBox(height: 26),
-
-        // 6. Tombol Pil Simpan Tagihan (dilindungi anti double-submit)
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton.icon(
-            onPressed: (hasTitle &&
-                    state.allItemsAssigned &&
-                    state.grandTotalIdr > 0 &&
-                    !_isSubmitting)
-                ? () async {
-                    setState(() => _isSubmitting = true);
-                    try {
-                      final saved = await _splitCubit.submitBill(
-                        groupId: widget.groupId,
-                        creatorUid: creatorUid,
-                        existingBillId: widget.editBillId,
-                      );
-                      if (saved != null && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Tagihan "${saved.title}" berhasil disimpan!',
-                            ),
-                            backgroundColor: AppTheme.primaryEmerald,
-                          ),
-                        );
-                        context.pushReplacement(
-                          '/groups/${widget.groupId}/bills/${saved.billId}',
-                        );
-                        return;
-                      }
-                    } catch (e) {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              AppAuthException.friendlyMessage(
-                                e,
-                                fallback:
-                                    'Gagal menyimpan tagihan. Periksa koneksimu lalu coba lagi ya.',
-                              ),
-                            ),
-                            backgroundColor: AppTheme.statusRejected,
-                          ),
-                        );
-                      }
-                    } finally {
-                      if (mounted) setState(() => _isSubmitting = false);
-                    }
+    final submitButton = SizedBox(
+      width: double.infinity,
+      child: ElevatedButton.icon(
+        onPressed: (hasTitle &&
+                state.allItemsAssigned &&
+                state.grandTotalIdr > 0 &&
+                !_isSubmitting)
+            ? () async {
+                setState(() => _isSubmitting = true);
+                try {
+                  final saved = await _splitCubit.submitBill(
+                    groupId: widget.groupId,
+                    creatorUid: creatorUid,
+                    existingBillId: widget.editBillId,
+                  );
+                  if (saved != null && context.mounted) {
+                    AppHaptics.medium();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          'Tagihan "${saved.title}" berhasil disimpan.',
+                        ),
+                        backgroundColor: AppTheme.primaryEmerald,
+                      ),
+                    );
+                    context.pushReplacement(
+                      '/groups/${widget.groupId}/bills/${saved.billId}',
+                    );
+                    return;
                   }
-                : null,
-            icon: _isSubmitting
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.check_circle_outline_rounded),
-            label: Text(
-              _isSubmitting
-                  ? 'Menyimpan Tagihan...'
-                  : !hasTitle
-                      ? 'Isi Nama Tempat / Acara Dulu'
-                      : state.items.isEmpty
-                          ? 'Tambahkan Item Terlebih Dahulu'
-                          : !state.allItemsAssigned
-                              ? 'Pilih Anggota di Setiap Item Dulu'
-                              : state.grandTotalIdr <= 0
-                                  ? 'Total Tagihan Harus Lebih dari Rp 0'
-                                  : 'Simpan & Bagikan (${state.grandTotalIdr.toRupiah()})',
-            ),
-          ),
+                } catch (e) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          AppAuthException.friendlyMessage(
+                            e,
+                            fallback:
+                                'Gagal menyimpan tagihan. Periksa koneksimu lalu coba lagi ya.',
+                          ),
+                        ),
+                        backgroundColor: AppTheme.statusRejected,
+                      ),
+                    );
+                  }
+                } finally {
+                  if (mounted) setState(() => _isSubmitting = false);
+                }
+              }
+            : null,
+        icon: _isSubmitting
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            : const Icon(Icons.check_circle_outline_rounded),
+        label: Text(
+          _isSubmitting
+              ? 'Menyimpan Tagihan...'
+              : !hasTitle
+                  ? 'Isi Nama Tempat / Acara Dulu'
+                  : state.items.isEmpty
+                      ? 'Tambahkan Item Terlebih Dahulu'
+                      : !state.allItemsAssigned
+                          ? 'Pilih Anggota di Setiap Item Dulu'
+                          : state.grandTotalIdr <= 0
+                              ? 'Total Tagihan Harus Lebih dari Rp 0'
+                              : 'Simpan & Bagikan (${state.grandTotalIdr.toRupiah()})',
         ),
-      ],
-    ),
       ),
+    );
+
+    if (isDesktop) {
+      final hPad = ResponsiveLayout.horizontalPadding(context);
+      return Padding(
+        padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 0),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Kolom Kiri: Form editor utama (full width)
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 48),
+                children: [
+                  _buildOcrRibbon(context, state),
+                  const SizedBox(height: 22),
+                  _buildHeaderAndCurrencySection(context, state),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                    child: Divider(),
+                  ),
+                  _buildInteractiveItemsSection(context, state),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                    child: Divider(),
+                  ),
+                  _buildChargesSection(context, state),
+                ],
+              ),
+            ),
+            const SizedBox(width: 28),
+            // Kolom Kanan Sticky: Pratinjau Pembagian Live + Tombol Simpan
+            SizedBox(
+              width: 380,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.only(bottom: 40),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildScallopedSplitSummary(context, state, creatorUid),
+                    const SizedBox(height: 16),
+                    submitButton,
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Layout Android / Mobile asli
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 10, 18, 100),
+      children: [
+        _buildOcrRibbon(context, state),
+        const SizedBox(height: 22),
+        _buildHeaderAndCurrencySection(context, state),
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 20),
+          child: Divider(),
+        ),
+        _buildInteractiveItemsSection(context, state),
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 20),
+          child: Divider(),
+        ),
+        _buildChargesSection(context, state),
+        const SizedBox(height: 24),
+        _buildScallopedSplitSummary(context, state, creatorUid),
+        const SizedBox(height: 20),
+        submitButton,
+      ],
     );
   }
 
@@ -371,8 +420,8 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                   color: AppTheme.sageWash,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(
-                  Icons.document_scanner_outlined,
+                alignment: Alignment.center,
+                child: const ScannerIcon(
                   size: 20,
                   color: AppTheme.primaryEmerald,
                 ),
@@ -441,7 +490,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                 AppHaptics.selection();
                 _pickImageAndRunOcr(context);
               },
-              icon: const Icon(Icons.camera_alt_outlined, size: 18),
+              icon: const Icon(Icons.photo_camera_rounded, size: 18),
               label: const Text('Pindai Struk'),
             ),
           ),
@@ -486,7 +535,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
               _scanSourceTile(
                 ctx,
                 source: ImageSource.camera,
-                icon: Icons.photo_camera_outlined,
+                icon: Icons.photo_camera_rounded,
                 title: 'Ambil Foto Struk',
                 subtitle: kIsWeb
                     ? 'Buka kamera atau pilih file di perangkat'
@@ -495,7 +544,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
               _scanSourceTile(
                 ctx,
                 source: ImageSource.gallery,
-                icon: Icons.photo_library_outlined,
+                icon: Icons.photo_library_rounded,
                 title: 'Pilih dari Galeri',
                 subtitle: 'Gunakan foto struk yang sudah ada',
               ),

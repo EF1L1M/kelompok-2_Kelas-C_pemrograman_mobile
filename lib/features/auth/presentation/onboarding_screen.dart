@@ -50,11 +50,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.warmCream,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: Padding(
+      body: DesktopAuthSplitShell(
+        formChild: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Padding(
               padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
               child: Column(
                 children: [
@@ -159,6 +160,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
         ),
       ),
+      ),
     );
   }
 
@@ -172,8 +174,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             children: [
               const Row(
                 children: [
-                  Icon(
-                    Icons.document_scanner_outlined,
+                  ScannerIcon(
                     size: 18,
                     color: AppTheme.primaryEmerald,
                   ),

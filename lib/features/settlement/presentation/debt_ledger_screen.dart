@@ -83,11 +83,16 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
     }
     _ensureStreams(uid);
 
+    final isDesktop = ResponsiveLayout.isDesktop(context);
+    final hPad = ResponsiveLayout.horizontalPadding(context);
+
     return DefaultTabController(
       length: 2,
       child: Scaffold(
         backgroundColor: AppTheme.warmCream,
         appBar: AppBar(
+          backgroundColor:
+              isDesktop ? AppTheme.paperWhite : AppTheme.warmCream,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back_rounded),
             onPressed: () => context.canPop()
@@ -114,9 +119,17 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
               ],
             ),
           ),
-          bottom: const TabBar(
-            tabs: [Tab(text: 'Harus Dibayar'), Tab(text: 'Harus Diterima')],
-          ),
+          bottom: isDesktop
+              ? const PreferredSize(
+                  preferredSize: Size.fromHeight(1),
+                  child: Divider(height: 1),
+                )
+              : const TabBar(
+                  tabs: [
+                    Tab(text: 'Harus Dibayar'),
+                    Tab(text: 'Harus Diterima'),
+                  ],
+                ),
         ),
         body: StreamBuilder<GroupDebtLedger>(
           stream: _ledgerStream,
@@ -139,23 +152,63 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
               );
             }
 
-            return Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 780),
+            if (isDesktop) {
+              return Padding(
+                padding: EdgeInsets.fromLTRB(hPad, 18, hPad, 0),
                 child: Column(
                   children: [
                     _SummaryHeader(ledger: ledger),
+                    const SizedBox(height: 14),
                     Expanded(
-                      child: TabBarView(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _buildIOweTab(ledger),
-                          _buildOwedToMeTab(ledger, uid),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SectionHeader(
+                                  title: 'Harus Dibayar (${ledger.iOwe.length})',
+                                ),
+                                const SizedBox(height: 8),
+                                Expanded(child: _buildIOweTab(ledger)),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 24),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SectionHeader(
+                                  title:
+                                      'Harus Diterima (${ledger.owedToMe.length})',
+                                ),
+                                const SizedBox(height: 8),
+                                Expanded(child: _buildOwedToMeTab(ledger, uid)),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                     ),
                   ],
                 ),
-              ),
+              );
+            }
+
+            return Column(
+              children: [
+                _SummaryHeader(ledger: ledger),
+                Expanded(
+                  child: TabBarView(
+                    children: [
+                      _buildIOweTab(ledger),
+                      _buildOwedToMeTab(ledger, uid),
+                    ],
+                  ),
+                ),
+              ],
             );
           },
         ),
@@ -604,7 +657,9 @@ class _SummaryHeader extends StatelessWidget {
         );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      padding: ResponsiveLayout.isDesktop(context)
+          ? EdgeInsets.zero
+          : const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: AppSurfaceCard(
         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
         child: Column(

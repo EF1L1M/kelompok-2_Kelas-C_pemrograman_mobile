@@ -72,194 +72,447 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
               g.inviteCode.toLowerCase().contains(q);
         }).toList();
 
+        final isDesktop = ResponsiveLayout.isDesktop(context);
+        final hPad = ResponsiveLayout.horizontalPadding(context);
+
         return Scaffold(
           backgroundColor: AppTheme.warmCream,
           body: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 740),
-                child: CustomScrollView(
-                  slivers: [
-                    // 1. Header Ramping & Tenang
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-                        child: _buildTopHeader(
-                          context,
-                          currentUser,
-                          groupState.unreadNotifCount,
-                        ),
-                      ),
-                    ),
-
-                    // 2. Kartu Ringkasan Saldo (Editorial & Tabular)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: _buildBalanceCard(groupState.overallBalance),
-                      ),
-                    ),
-
-                    // 3. Aksi Cepat (Buat Grup & Gabung Kode)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: ElevatedButton.icon(
-                                onPressed: () {
-                                  AppHaptics.selection();
-                                  _showCreateGroupDialog(context);
-                                },
-                                icon: const Icon(Icons.add_rounded, size: 19),
-                                label: const Text('Buat Grup'),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: () {
-                                  AppHaptics.selection();
-                                  _showJoinGroupDialog(context);
-                                },
-                                icon: const Icon(
-                                  Icons.key_outlined,
-                                  size: 18,
-                                ),
-                                label: const Text('Gabung Kode'),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                    // 4. Perlu Perhatian (Horizontal Strip Rapi)
-                    if (actionableBills.isNotEmpty)
+            child: isDesktop
+                ? _buildDesktopBody(
+                    context,
+                    currentUser: currentUser,
+                    groupState: groupState,
+                    actionableBills: actionableBills,
+                    filteredGroups: filteredGroups,
+                    hPad: hPad,
+                  )
+                : CustomScrollView(
+                    slivers: [
+                      // 1. Header Ramping & Tenang
                       SliverToBoxAdapter(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(20, 22, 20, 10),
-                              child: SectionHeader(
-                                title: 'Perlu Perhatian',
-                                trailing: StatusTag(
-                                  label: '${actionableBills.length} tagihan',
-                                  backgroundColor: AppTheme.warmSand,
-                                  foregroundColor: AppTheme.darkSlate,
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              height: 112,
-                              child: ListView.separated(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 20),
-                                scrollDirection: Axis.horizontal,
-                                itemCount: actionableBills.length,
-                                separatorBuilder: (_, __) =>
-                                    const SizedBox(width: 10),
-                                itemBuilder: (context, idx) =>
-                                    _buildActionableCard(
-                                  context,
-                                  actionableBills[idx],
-                                ),
-                              ),
-                            ),
-                          ],
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+                          child: _buildTopHeader(
+                            context,
+                            currentUser,
+                            groupState.unreadNotifCount,
+                          ),
                         ),
                       ),
 
-                    // 5. Header & Pencarian Daftar Grup
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 24, 20, 10),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SectionHeader(
-                              title: 'Grup Patungan (${groupState.groups.length})',
-                            ),
-                            if (groupState.groups.length > 1) ...[
-                              const SizedBox(height: 10),
-                              TextField(
-                                controller: _searchCtrl,
-                                onChanged: (val) =>
-                                    setState(() => _searchQuery = val),
-                                decoration: InputDecoration(
-                                  hintText: 'Cari nama grup atau kode...',
-                                  isDense: true,
-                                  prefixIcon: const Icon(
-                                    Icons.search_rounded,
-                                    size: 20,
-                                    color: AppTheme.mutedInk,
+                      // 2. Kartu Ringkasan Saldo (Editorial & Tabular)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: _buildBalanceCard(groupState.overallBalance),
+                        ),
+                      ),
+
+                      // 3. Aksi Cepat (Buat Grup & Gabung Kode)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
+                          child: _buildQuickActionsRow(context),
+                        ),
+                      ),
+
+                      // 4. Perlu Perhatian (Horizontal Strip Rapi)
+                      if (actionableBills.isNotEmpty)
+                        SliverToBoxAdapter(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(20, 22, 20, 10),
+                                child: SectionHeader(
+                                  title: 'Perlu Perhatian',
+                                  trailing: StatusTag(
+                                    label: '${actionableBills.length} tagihan',
+                                    backgroundColor: AppTheme.warmSand,
+                                    foregroundColor: AppTheme.darkSlate,
                                   ),
-                                  suffixIcon: _searchQuery.isNotEmpty
-                                      ? IconButton(
-                                          icon: const Icon(
-                                            Icons.close_rounded,
-                                            size: 18,
-                                          ),
-                                          onPressed: () {
-                                            _searchCtrl.clear();
-                                            setState(() => _searchQuery = '');
-                                          },
-                                        )
-                                      : null,
+                                ),
+                              ),
+                              SizedBox(
+                                height: 112,
+                                child: ListView.separated(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 20,
+                                  ),
+                                  scrollDirection: Axis.horizontal,
+                                  itemCount: actionableBills.length,
+                                  separatorBuilder: (_, __) =>
+                                      const SizedBox(width: 10),
+                                  itemBuilder: (context, idx) => SizedBox(
+                                    width: 244,
+                                    child: _buildActionableCard(
+                                      context,
+                                      actionableBills[idx],
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
-                          ],
+                          ),
                         ),
-                      ),
-                    ),
 
-                    // 6. Daftar Grup
-                    if (filteredGroups.isEmpty)
+                      // 5. Header & Pencarian Daftar Grup
                       SliverToBoxAdapter(
-                        child: EmptyStateView(
-                          icon: Icons.groups_outlined,
-                          title: groupState.groups.isEmpty
-                              ? 'Belum ada grup patungan'
-                              : 'Grup tidak ditemukan',
-                          subtitle: groupState.groups.isEmpty
-                              ? 'Buat grup baru untuk nongkrong, kos, atau liburan — atau gabung memakai kode undangan temanmu.'
-                              : 'Tidak ada grup yang cocok dengan "$_searchQuery".',
-                        ),
-                      )
-                    else
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(20, 2, 20, 40),
-                        sliver: SliverList.separated(
-                          itemCount: filteredGroups.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: 10),
-                          itemBuilder: (context, index) {
-                            final group = filteredGroups[index];
-                            return _buildGroupRowCard(
-                              context,
-                              group: group,
-                              currentUser: currentUser,
-                              groupBalance:
-                                  groupState.balanceForGroup(group.groupId),
-                              pendingCount: groupState
-                                  .pendingIncomingCountForGroup(
-                                group.groupId,
-                                currentUser.uid,
-                              ),
-                            );
-                          },
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 24, 20, 10),
+                          child: _buildGroupListHeader(groupState),
                         ),
                       ),
-                  ],
+
+                      // 6. Daftar Grup
+                      if (filteredGroups.isEmpty)
+                        SliverToBoxAdapter(
+                          child: _buildEmptyGroupsView(groupState),
+                        )
+                      else
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(20, 2, 20, 40),
+                          sliver: SliverList.separated(
+                            itemCount: filteredGroups.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (context, index) {
+                              final group = filteredGroups[index];
+                              return _buildGroupRowCard(
+                                context,
+                                group: group,
+                                currentUser: currentUser,
+                                groupBalance:
+                                    groupState.balanceForGroup(group.groupId),
+                                pendingCount: groupState
+                                    .pendingIncomingCountForGroup(
+                                  group.groupId,
+                                  currentUser.uid,
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Layout penuh Windows / Desktop: Top bar penuh + Sidebar kiri (Saldo &
+  /// Perlu Perhatian) + Area utama kanan (Grid 2-3 kolom Grup Patungan).
+  Widget _buildDesktopBody(
+    BuildContext context, {
+    required AppUser currentUser,
+    required GroupDashboardState groupState,
+    required List<ActionableBillItem> actionableBills,
+    required List<GroupModel> filteredGroups,
+    required double hPad,
+  }) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final int gridCols = screenWidth >= 1420 ? 3 : 2;
+
+    return Column(
+      children: [
+        // Top bar penuh dengan border bawah halus
+        Container(
+          padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 14),
+          decoration: const BoxDecoration(
+            color: AppTheme.paperWhite,
+            border: Border(bottom: BorderSide(color: AppTheme.softBorder)),
+          ),
+          child: Row(
+            children: [
+              const BagiTigaKanLogo(size: 32),
+              const SizedBox(width: 10),
+              const BagiTigaKanWordmark(fontSize: 19),
+              const Spacer(),
+              _buildNotificationIconButton(
+                context,
+                groupState.unreadNotifCount,
+              ),
+              const SizedBox(width: 10),
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => _showProfileSheet(context, currentUser),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppTheme.warmCream,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppTheme.softBorder),
+                  ),
+                  child: Row(
+                    children: [
+                      UserAvatar(
+                        initials: currentUser.initials,
+                        photoUrl: currentUser.photoUrl,
+                        radius: 15,
+                        fontSize: 11,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        currentUser.fullName,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.darkSlate,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 18,
+                        color: AppTheme.mutedInk,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        // Konten utama 2 kolom penuh
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(hPad, 24, hPad, 0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Kolom kiri (Saldo, Aksi Cepat, Perlu Perhatian)
+                SizedBox(
+                  width: 356,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.only(bottom: 32),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildBalanceCard(groupState.overallBalance),
+                        const SizedBox(height: 12),
+                        _buildQuickActionsRow(context),
+                        if (actionableBills.isNotEmpty) ...[
+                          const SizedBox(height: 24),
+                          SectionHeader(
+                            title: 'Perlu Perhatian',
+                            trailing: StatusTag(
+                              label: '${actionableBills.length} tagihan',
+                              backgroundColor: AppTheme.warmSand,
+                              foregroundColor: AppTheme.darkSlate,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          ...actionableBills.map(
+                            (item) => Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: SizedBox(
+                                height: 106,
+                                child: _buildActionableCard(context, item),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 28),
+                // Kolom kanan (Daftar Grup Multi-Kolom)
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildGroupListHeader(groupState, compactDesktop: true),
+                      const SizedBox(height: 14),
+                      Expanded(
+                        child: filteredGroups.isEmpty
+                            ? Center(child: _buildEmptyGroupsView(groupState))
+                            : GridView.builder(
+                                padding: const EdgeInsets.only(bottom: 32),
+                                gridDelegate:
+                                    SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: gridCols,
+                                  crossAxisSpacing: 14,
+                                  mainAxisSpacing: 14,
+                                  mainAxisExtent: 136,
+                                ),
+                                itemCount: filteredGroups.length,
+                                itemBuilder: (context, index) {
+                                  final group = filteredGroups[index];
+                                  return _buildGroupRowCard(
+                                    context,
+                                    group: group,
+                                    currentUser: currentUser,
+                                    groupBalance: groupState
+                                        .balanceForGroup(group.groupId),
+                                    pendingCount: groupState
+                                        .pendingIncomingCountForGroup(
+                                      group.groupId,
+                                      currentUser.uid,
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildQuickActionsRow(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: ElevatedButton.icon(
+            onPressed: () {
+              AppHaptics.selection();
+              _showCreateGroupDialog(context);
+            },
+            icon: const Icon(Icons.add_rounded, size: 19),
+            label: const Text('Buat Grup'),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: () {
+              AppHaptics.selection();
+              _showJoinGroupDialog(context);
+            },
+            icon: const Icon(Icons.key_outlined, size: 18),
+            label: const Text('Gabung Kode'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildGroupListHeader(
+    GroupDashboardState groupState, {
+    bool compactDesktop = false,
+  }) {
+    final searchField = TextField(
+      controller: _searchCtrl,
+      onChanged: (val) => setState(() => _searchQuery = val),
+      decoration: InputDecoration(
+        hintText: 'Cari nama grup atau kode...',
+        isDense: true,
+        prefixIcon: const Icon(
+          Icons.search_rounded,
+          size: 20,
+          color: AppTheme.mutedInk,
+        ),
+        suffixIcon: _searchQuery.isNotEmpty
+            ? IconButton(
+                icon: const Icon(Icons.close_rounded, size: 18),
+                onPressed: () {
+                  _searchCtrl.clear();
+                  setState(() => _searchQuery = '');
+                },
+              )
+            : null,
+      ),
+    );
+
+    if (compactDesktop) {
+      return Row(
+        children: [
+          Text(
+            'Grup Patungan (${groupState.groups.length})',
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.35,
+              color: AppTheme.darkSlate,
+            ),
+          ),
+          const Spacer(),
+          if (groupState.groups.length > 1)
+            SizedBox(width: 280, child: searchField),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader(
+          title: 'Grup Patungan (${groupState.groups.length})',
+        ),
+        if (groupState.groups.length > 1) ...[
+          const SizedBox(height: 10),
+          searchField,
+        ],
+      ],
+    );
+  }
+
+  Widget _buildEmptyGroupsView(GroupDashboardState groupState) {
+    return EmptyStateView(
+      icon: Icons.groups_outlined,
+      title: groupState.groups.isEmpty
+          ? 'Belum ada grup patungan'
+          : 'Grup tidak ditemukan',
+      subtitle: groupState.groups.isEmpty
+          ? 'Buat grup baru untuk nongkrong, kos, atau liburan — atau gabung memakai kode undangan temanmu.'
+          : 'Tidak ada grup yang cocok dengan "$_searchQuery".',
+    );
+  }
+
+  Widget _buildNotificationIconButton(BuildContext context, int unreadCount) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        IconButton(
+          tooltip: 'Notifikasi',
+          style: IconButton.styleFrom(
+            backgroundColor: AppTheme.paperWhite,
+            foregroundColor: AppTheme.darkSlate,
+            side: const BorderSide(color: AppTheme.softBorder),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          onPressed: () => context.push('/notifications'),
+          icon: const Icon(Icons.notifications_none_rounded, size: 21),
+        ),
+        if (unreadCount > 0)
+          Positioned(
+            right: -2,
+            top: -2,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 5.5,
+                vertical: 2,
+              ),
+              decoration: BoxDecoration(
+                color: AppTheme.terracotta,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppTheme.warmCream, width: 1.5),
+              ),
+              child: Text(
+                unreadCount > 99 ? '99+' : '$unreadCount',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
           ),
-        );
-      },
+      ],
     );
   }
 
@@ -499,13 +752,11 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
             : 'Menunggu teman')
         : item.myStatus.shortLabel;
 
-    return SizedBox(
-      width: 244,
-      child: AppSurfaceCard(
-        padding: EdgeInsets.zero,
-        radius: 14,
-        onTap: () =>
-            context.push('/groups/${bill.groupId}/bills/${bill.billId}'),
+    return AppSurfaceCard(
+      padding: EdgeInsets.zero,
+      radius: 14,
+      onTap: () =>
+          context.push('/groups/${bill.groupId}/bills/${bill.billId}'),
         child: Row(
           children: [
             Container(
@@ -577,8 +828,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
             ),
           ],
         ),
-      ),
-    );
+      );
   }
 
   Widget _buildGroupRowCard(

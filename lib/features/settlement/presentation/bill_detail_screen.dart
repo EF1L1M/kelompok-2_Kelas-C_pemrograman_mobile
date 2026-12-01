@@ -147,9 +147,20 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
               .where((p) => p.user.uid == currentUser.uid)
               .firstOrNull;
 
+          final isDesktop = ResponsiveLayout.isDesktop(context);
+          final hPad = ResponsiveLayout.horizontalPadding(context);
+
           return Scaffold(
             backgroundColor: AppTheme.warmCream,
             appBar: AppBar(
+              backgroundColor:
+                  isDesktop ? AppTheme.paperWhite : AppTheme.warmCream,
+              bottom: isDesktop
+                  ? const PreferredSize(
+                      preferredSize: Size.fromHeight(1),
+                      child: Divider(height: 1),
+                    )
+                  : null,
               leading: IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),
                 onPressed: () => context.canPop()
@@ -201,49 +212,91 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                   ),
               ],
             ),
-            body: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 740),
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 44),
-                  children: [
-                    // 1. Ringkasan Tagihan (Editorial Receipt Card bersih)
-                    _buildReceiptSummaryCard(detail),
-                    const SizedBox(height: 16),
-
-                    // 2. Panel Aksi sesuai Peran (Yang Bayar Dulu / Peserta)
-                    if (isBillCreator)
-                      _buildCreatorVerificationPanel(
+            body: isDesktop
+                ? Padding(
+                    padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 0),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Kolom Kiri: Ringkasan Tagihan + Panel Aksi
+                        SizedBox(
+                          width: 396,
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.only(bottom: 40),
+                            child: Column(
+                              children: [
+                                _buildReceiptSummaryCard(detail),
+                                const SizedBox(height: 16),
+                                if (isBillCreator)
+                                  _buildCreatorVerificationPanel(
+                                    context,
+                                    detail: detail,
+                                    creatorUid: currentUser.uid,
+                                    pendingPayments: state.pendingPayments,
+                                  )
+                                else if (myParticipant != null)
+                                  _buildDebtorActionPanel(
+                                    context,
+                                    detail: detail,
+                                    myParticipant: myParticipant,
+                                    pendingPayments: state.pendingPayments,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 28),
+                        // Kolom Kanan: Daftar Patungan & Daftar Item
+                        Expanded(
+                          child: ListView(
+                            padding: const EdgeInsets.only(bottom: 44),
+                            children: [
+                              _buildParticipantsLedger(
+                                context,
+                                detail: detail,
+                                isBillCreator: isBillCreator,
+                                currentUid: currentUser.uid,
+                                pendingPayments: state.pendingPayments,
+                              ),
+                              const SizedBox(height: 22),
+                              _buildItemsCard(detail),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 44),
+                    children: [
+                      _buildReceiptSummaryCard(detail),
+                      const SizedBox(height: 16),
+                      if (isBillCreator)
+                        _buildCreatorVerificationPanel(
+                          context,
+                          detail: detail,
+                          creatorUid: currentUser.uid,
+                          pendingPayments: state.pendingPayments,
+                        )
+                      else if (myParticipant != null)
+                        _buildDebtorActionPanel(
+                          context,
+                          detail: detail,
+                          myParticipant: myParticipant,
+                          pendingPayments: state.pendingPayments,
+                        ),
+                      const SizedBox(height: 22),
+                      _buildParticipantsLedger(
                         context,
                         detail: detail,
-                        creatorUid: currentUser.uid,
-                        pendingPayments: state.pendingPayments,
-                      )
-                    else if (myParticipant != null)
-                      _buildDebtorActionPanel(
-                        context,
-                        detail: detail,
-                        myParticipant: myParticipant,
+                        isBillCreator: isBillCreator,
+                        currentUid: currentUser.uid,
                         pendingPayments: state.pendingPayments,
                       ),
-                    const SizedBox(height: 22),
-
-                    // 3. Daftar Peserta Patungan
-                    _buildParticipantsLedger(
-                      context,
-                      detail: detail,
-                      isBillCreator: isBillCreator,
-                      currentUid: currentUser.uid,
-                      pendingPayments: state.pendingPayments,
-                    ),
-                    const SizedBox(height: 22),
-
-                    // 4. Daftar Item
-                    _buildItemsCard(detail),
-                  ],
-                ),
-              ),
-            ),
+                      const SizedBox(height: 22),
+                      _buildItemsCard(detail),
+                    ],
+                  ),
           );
         },
       ),

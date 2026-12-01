@@ -168,9 +168,19 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                 myProfile?.membership.role == GroupRole.admin ||
                     group.adminUid == currentUser.uid;
 
+            final bool isDesktop = ResponsiveLayout.isDesktop(context);
+
             return Scaffold(
               backgroundColor: AppTheme.warmCream,
               appBar: AppBar(
+                backgroundColor:
+                    isDesktop ? AppTheme.paperWhite : AppTheme.warmCream,
+                bottom: isDesktop
+                    ? const PreferredSize(
+                        preferredSize: Size.fromHeight(1),
+                        child: Divider(height: 1),
+                      )
+                    : null,
                 leading: IconButton(
                   icon: const Icon(Icons.arrow_back_rounded),
                   onPressed: () => _safeGoBack(context),
@@ -295,14 +305,16 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                   ),
                 ],
               ),
-              floatingActionButton: FloatingActionButton.extended(
-                onPressed: () {
-                  AppHaptics.selection();
-                  context.push('/groups/${widget.groupId}/create-bill');
-                },
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Catat Tagihan'),
-              ),
+              floatingActionButton: isDesktop
+                  ? null
+                  : FloatingActionButton.extended(
+                      onPressed: () {
+                        AppHaptics.selection();
+                        context.push('/groups/${widget.groupId}/create-bill');
+                      },
+                      icon: const Icon(Icons.add_rounded),
+                      label: const Text('Catat Tagihan'),
+                    ),
               body: StreamBuilder<List<BillModel>>(
                 stream: _billsStream,
                 builder: (context, snapshot) {
@@ -361,360 +373,484 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                     (acc, b) => acc + b.grandTotalIdr,
                   );
 
-                  return Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 740),
-                      child: CustomScrollView(
-                        slivers: [
-                          // 1. Kartu Ringkasan Grup & Anggota
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding:
-                                  const EdgeInsets.fromLTRB(18, 8, 18, 10),
-                              child: AppSurfaceCard(
-                                padding: const EdgeInsets.all(16),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    if (group.description.isNotEmpty) ...[
-                                      Text(
-                                        group.description,
-                                        style: const TextStyle(
-                                          fontSize: 13.5,
-                                          color: AppTheme.mutedInk,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 10),
-                                    ],
-                                    InkWell(
-                                      borderRadius: BorderRadius.circular(10),
-                                      onTap: () => _showMembersBottomSheet(
-                                        context,
-                                        group: group,
-                                        members: members,
-                                        isAdmin: isAdmin,
-                                        currentUid: currentUser.uid,
-                                      ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 2,
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            const Icon(
-                                              Icons.people_outline_rounded,
-                                              size: 18,
-                                              color: AppTheme.primaryEmerald,
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Text(
-                                              '${members.length} anggota · Kelola',
-                                              style: const TextStyle(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w600,
-                                                color: AppTheme.primaryEmerald,
-                                              ),
-                                            ),
-                                            const Spacer(),
-                                            StatusTag(
-                                              label: isAdmin
-                                                  ? 'Admin Grup'
-                                                  : 'Anggota',
-                                              backgroundColor:
-                                                  AppTheme.warmSand,
-                                              foregroundColor:
-                                                  AppTheme.mutedInk,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                    const Padding(
-                                      padding:
-                                          EdgeInsets.symmetric(vertical: 12),
-                                      child: Divider(),
-                                    ),
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: _StatColumn(
-                                            label: 'Total Grup',
-                                            value: totalGroupSpendingIdr
-                                                .toRupiah(),
-                                            valueColor: AppTheme.darkSlate,
-                                          ),
-                                        ),
-                                        Container(
-                                          width: 1,
-                                          height: 30,
-                                          color: AppTheme.softBorder,
-                                        ),
-                                        Expanded(
-                                          child: _StatColumn(
-                                            label: 'Harus Dibayar',
-                                            value: groupBalance.totalYouOweIdr
-                                                .toRupiah(),
-                                            valueColor:
-                                                groupBalance.totalYouOweIdr > 0
-                                                    ? AppTheme.terracotta
-                                                    : AppTheme.darkSlate,
-                                            align: CrossAxisAlignment.center,
-                                          ),
-                                        ),
-                                        Container(
-                                          width: 1,
-                                          height: 30,
-                                          color: AppTheme.softBorder,
-                                        ),
-                                        Expanded(
-                                          child: _StatColumn(
-                                            label: 'Harus Diterima',
-                                            value: groupBalance
-                                                .totalOwedToYouIdr
-                                                .toRupiah(),
-                                            valueColor:
-                                                groupBalance.totalOwedToYouIdr >
-                                                        0
-                                                    ? AppTheme.primaryEmerald
-                                                    : AppTheme.darkSlate,
-                                            align: CrossAxisAlignment.end,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
+                  final summaryCard = AppSurfaceCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (group.description.isNotEmpty) ...[
+                          Text(
+                            group.description,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              color: AppTheme.mutedInk,
                             ),
                           ),
-
-                          // 2. Pintasan Utang Bareng
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
-                              child: AppSurfaceCard(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 14,
+                          const SizedBox(height: 10),
+                        ],
+                        InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => _showMembersBottomSheet(
+                            context,
+                            group: group,
+                            members: members,
+                            isAdmin: isAdmin,
+                            currentUid: currentUser.uid,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.people_outline_rounded,
+                                  size: 18,
+                                  color: AppTheme.primaryEmerald,
                                 ),
-                                borderColor: pendingIncomingCount > 0
-                                    ? AppTheme.honeyAmber
-                                    : AppTheme.softBorder,
-                                onTap: () => context
-                                    .push('/groups/${widget.groupId}/debts'),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 38,
-                                      height: 38,
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.sageWash,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: const Icon(
-                                        Icons.account_balance_wallet_outlined,
-                                        size: 20,
-                                        color: AppTheme.primaryEmerald,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              const Text(
-                                                'Utang Bareng',
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.w700,
-                                                  fontSize: 14.5,
-                                                  color: AppTheme.darkSlate,
-                                                ),
-                                              ),
-                                              if (pendingIncomingCount > 0) ...[
-                                                const SizedBox(width: 8),
-                                                StatusTag(
-                                                  label:
-                                                      '$pendingIncomingCount perlu dicek',
-                                                  backgroundColor:
-                                                      AppTheme.butterWash,
-                                                  foregroundColor:
-                                                      AppTheme.honeyAmber,
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            'Harus Dibayar ${groupBalance.totalYouOweIdr.toRupiah()} · '
-                                            'Harus Diterima ${groupBalance.totalOwedToYouIdr.toRupiah()}',
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: AppTheme.mutedInk,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const Icon(
-                                      Icons.chevron_right_rounded,
-                                      color: AppTheme.subtleInk,
-                                    ),
-                                  ],
+                                const SizedBox(width: 8),
+                                Text(
+                                  '${members.length} anggota · Kelola',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.primaryEmerald,
+                                  ),
                                 ),
-                              ),
+                                const Spacer(),
+                                StatusTag(
+                                  label: isAdmin ? 'Admin Grup' : 'Anggota',
+                                  backgroundColor: AppTheme.warmSand,
+                                  foregroundColor: AppTheme.mutedInk,
+                                ),
+                              ],
                             ),
                           ),
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 12),
+                          child: Divider(),
+                        ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _StatColumn(
+                                label: 'Total Grup',
+                                value: totalGroupSpendingIdr.toRupiah(),
+                                valueColor: AppTheme.darkSlate,
+                              ),
+                            ),
+                            Container(
+                              width: 1,
+                              height: 30,
+                              color: AppTheme.softBorder,
+                            ),
+                            Expanded(
+                              child: _StatColumn(
+                                label: 'Harus Dibayar',
+                                value: groupBalance.totalYouOweIdr.toRupiah(),
+                                valueColor: groupBalance.totalYouOweIdr > 0
+                                    ? AppTheme.terracotta
+                                    : AppTheme.darkSlate,
+                                align: CrossAxisAlignment.center,
+                              ),
+                            ),
+                            Container(
+                              width: 1,
+                              height: 30,
+                              color: AppTheme.softBorder,
+                            ),
+                            Expanded(
+                              child: _StatColumn(
+                                label: 'Harus Diterima',
+                                value:
+                                    groupBalance.totalOwedToYouIdr.toRupiah(),
+                                valueColor: groupBalance.totalOwedToYouIdr > 0
+                                    ? AppTheme.primaryEmerald
+                                    : AppTheme.darkSlate,
+                                align: CrossAxisAlignment.end,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
 
-                          // 3. Header Daftar Tagihan, Pencarian & Filter
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                  final debtShortcutCard = AppSurfaceCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    borderColor: pendingIncomingCount > 0
+                        ? AppTheme.honeyAmber
+                        : AppTheme.softBorder,
+                    onTap: () =>
+                        context.push('/groups/${widget.groupId}/debts'),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: AppTheme.sageWash,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.account_balance_wallet_outlined,
+                            size: 20,
+                            color: AppTheme.primaryEmerald,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
                                 children: [
-                                  SectionHeader(
-                                    title:
-                                        'Daftar Tagihan (${filteredBills.length})',
-                                    trailing: myMonthlySpendingIdr > 0
-                                        ? StatusTag(
-                                            label:
-                                                'Bulan ini: ${myMonthlySpendingIdr.toRupiah()}',
-                                            backgroundColor: AppTheme.sageWash,
-                                            foregroundColor:
-                                                AppTheme.primaryEmerald,
-                                          )
-                                        : null,
+                                  const Text(
+                                    'Utang Bareng',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14.5,
+                                      color: AppTheme.darkSlate,
+                                    ),
                                   ),
-                                  if (allBills.isNotEmpty) ...[
-                                    const SizedBox(height: 10),
-                                    TextField(
-                                      controller: _billSearchCtrl,
-                                      onChanged: (val) => setState(
-                                        () => _billSearchQuery = val,
-                                      ),
-                                      decoration: InputDecoration(
-                                        hintText: 'Cari judul tagihan...',
-                                        isDense: true,
-                                        prefixIcon: const Icon(
-                                          Icons.search_rounded,
-                                          size: 20,
-                                          color: AppTheme.mutedInk,
-                                        ),
-                                        suffixIcon: _billSearchQuery.isNotEmpty
-                                            ? IconButton(
-                                                icon: const Icon(
-                                                  Icons.close_rounded,
-                                                  size: 18,
-                                                ),
-                                                onPressed: () {
-                                                  _billSearchCtrl.clear();
-                                                  setState(
-                                                    () => _billSearchQuery = '',
-                                                  );
-                                                },
-                                              )
-                                            : null,
-                                      ),
+                                  if (pendingIncomingCount > 0) ...[
+                                    const SizedBox(width: 8),
+                                    StatusTag(
+                                      label: '$pendingIncomingCount perlu dicek',
+                                      backgroundColor: AppTheme.butterWash,
+                                      foregroundColor: AppTheme.honeyAmber,
                                     ),
                                   ],
-                                  const SizedBox(height: 10),
-                                  SingleChildScrollView(
-                                    scrollDirection: Axis.horizontal,
-                                    child: Row(
-                                      children: [
-                                        _FilterChipTab(
-                                          label: 'Semua (${allBills.length})',
-                                          selected: _statusFilter == 'all',
-                                          onTap: () {
-                                            AppHaptics.selection();
-                                            setState(
-                                              () => _statusFilter = 'all',
-                                            );
-                                          },
-                                        ),
-                                        const SizedBox(width: 8),
-                                        _FilterChipTab(
-                                          label:
-                                              'Belum Lunas (${allBills.where((b) => b.status == BillStatus.open).length})',
-                                          selected: _statusFilter == 'open',
-                                          onTap: () {
-                                            AppHaptics.selection();
-                                            setState(
-                                              () => _statusFilter = 'open',
-                                            );
-                                          },
-                                        ),
-                                        const SizedBox(width: 8),
-                                        _FilterChipTab(
-                                          label:
-                                              'Lunas (${allBills.where((b) => b.status == BillStatus.settled).length})',
-                                          selected: _statusFilter == 'settled',
-                                          onTap: () {
-                                            AppHaptics.selection();
-                                            setState(
-                                              () => _statusFilter = 'settled',
-                                            );
-                                          },
-                                        ),
-                                      ],
-                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Harus Dibayar ${groupBalance.totalYouOweIdr.toRupiah()} · '
+                                'Harus Diterima ${groupBalance.totalOwedToYouIdr.toRupiah()}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppTheme.mutedInk,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: AppTheme.subtleInk,
+                        ),
+                      ],
+                    ),
+                  );
+
+                  final filterChipsRow = SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _FilterChipTab(
+                          label: 'Semua (${allBills.length})',
+                          selected: _statusFilter == 'all',
+                          onTap: () {
+                            AppHaptics.selection();
+                            setState(() => _statusFilter = 'all');
+                          },
+                        ),
+                        const SizedBox(width: 8),
+                        _FilterChipTab(
+                          label:
+                              'Belum Lunas (${allBills.where((b) => b.status == BillStatus.open).length})',
+                          selected: _statusFilter == 'open',
+                          onTap: () {
+                            AppHaptics.selection();
+                            setState(() => _statusFilter = 'open');
+                          },
+                        ),
+                        const SizedBox(width: 8),
+                        _FilterChipTab(
+                          label:
+                              'Lunas (${allBills.where((b) => b.status == BillStatus.settled).length})',
+                          selected: _statusFilter == 'settled',
+                          onTap: () {
+                            AppHaptics.selection();
+                            setState(() => _statusFilter = 'settled');
+                          },
+                        ),
+                      ],
+                    ),
+                  );
+
+                  final searchField = TextField(
+                    controller: _billSearchCtrl,
+                    onChanged: (val) => setState(() => _billSearchQuery = val),
+                    decoration: InputDecoration(
+                      hintText: 'Cari judul tagihan...',
+                      isDense: true,
+                      prefixIcon: const Icon(
+                        Icons.search_rounded,
+                        size: 20,
+                        color: AppTheme.mutedInk,
+                      ),
+                      suffixIcon: _billSearchQuery.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.close_rounded, size: 18),
+                              onPressed: () {
+                                _billSearchCtrl.clear();
+                                setState(() => _billSearchQuery = '');
+                              },
+                            )
+                          : null,
+                    ),
+                  );
+
+                  if (isDesktop) {
+                    final hPad = ResponsiveLayout.horizontalPadding(context);
+                    final int gridCols =
+                        MediaQuery.sizeOf(context).width >= 1320 ? 2 : 1;
+
+                    return Padding(
+                      padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 0),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Sidebar Kiri: Info Grup, Utang Bareng & CTA Catat Tagihan
+                          SizedBox(
+                            width: 356,
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.only(bottom: 32),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  ElevatedButton.icon(
+                                    onPressed: () {
+                                      AppHaptics.selection();
+                                      context.push(
+                                        '/groups/${widget.groupId}/create-bill',
+                                      );
+                                    },
+                                    icon: const Icon(Icons.add_rounded),
+                                    label: const Text('Catat Tagihan Baru'),
                                   ),
+                                  const SizedBox(height: 14),
+                                  summaryCard,
+                                  const SizedBox(height: 12),
+                                  debtShortcutCard,
                                 ],
                               ),
                             ),
                           ),
-
-                          // 4. Daftar Tagihan (Ledger Bersih)
-                          if (snapshot.connectionState ==
-                                  ConnectionState.waiting &&
-                              !snapshot.hasData)
-                            const SliverToBoxAdapter(
-                              child: Padding(
-                                padding: EdgeInsets.fromLTRB(18, 4, 18, 80),
-                                child: SkeletonCardList(count: 3, cardHeight: 82),
-                              ),
-                            )
-                          else if (filteredBills.isEmpty)
-                            SliverToBoxAdapter(
-                              child: EmptyStateView(
-                                icon: Icons.receipt_long_outlined,
-                                title: allBills.isEmpty
-                                    ? 'Belum ada tagihan dicatat'
-                                    : _billSearchQuery.trim().isNotEmpty
-                                        ? 'Tagihan "${_billSearchQuery.trim()}" tidak ditemukan'
-                                        : 'Tidak ada tagihan di filter ini',
-                                subtitle: allBills.isEmpty
-                                    ? 'Tekan "Catat Tagihan" di kanan bawah setelah makan atau belanja bareng.'
-                                    : 'Coba pilih filter lain atau ubah kata kunci pencarian.',
-                              ),
-                            )
-                          else
-                            SliverPadding(
-                              padding:
-                                  const EdgeInsets.fromLTRB(18, 2, 18, 96),
-                              sliver: SliverList.separated(
-                                itemCount: filteredBills.length,
-                                separatorBuilder: (_, __) =>
-                                    const SizedBox(height: 10),
-                                itemBuilder: (context, index) {
-                                  final bill = filteredBills[index];
-                                  return _BillLedgerRow(
-                                    bill: bill,
-                                    isCreator:
-                                        bill.creatorUid == currentUser.uid,
-                                    onTap: () => context.push(
-                                      '/groups/${widget.groupId}/bills/${bill.billId}',
+                          const SizedBox(width: 28),
+                          // Area Utama Kanan: Daftar Tagihan Full Width
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(
+                                      'Daftar Tagihan (${filteredBills.length})',
+                                      style: const TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -0.35,
+                                        color: AppTheme.darkSlate,
+                                      ),
                                     ),
-                                  );
-                                },
-                              ),
+                                    if (myMonthlySpendingIdr > 0) ...[
+                                      const SizedBox(width: 10),
+                                      StatusTag(
+                                        label:
+                                            'Bulan ini: ${myMonthlySpendingIdr.toRupiah()}',
+                                        backgroundColor: AppTheme.sageWash,
+                                        foregroundColor:
+                                            AppTheme.primaryEmerald,
+                                      ),
+                                    ],
+                                    const Spacer(),
+                                    if (allBills.isNotEmpty)
+                                      SizedBox(width: 260, child: searchField),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                filterChipsRow,
+                                const SizedBox(height: 14),
+                                Expanded(
+                                  child: snapshot.connectionState ==
+                                              ConnectionState.waiting &&
+                                          !snapshot.hasData
+                                      ? const SkeletonCardList(
+                                          count: 4,
+                                          cardHeight: 92,
+                                        )
+                                      : filteredBills.isEmpty
+                                          ? Center(
+                                              child: EmptyStateView(
+                                                icon: Icons
+                                                    .receipt_long_outlined,
+                                                title: allBills.isEmpty
+                                                    ? 'Belum ada tagihan dicatat'
+                                                    : _billSearchQuery
+                                                            .trim()
+                                                            .isNotEmpty
+                                                        ? 'Tagihan "${_billSearchQuery.trim()}" tidak ditemukan'
+                                                        : 'Tidak ada tagihan di filter ini',
+                                                subtitle: allBills.isEmpty
+                                                    ? 'Klik "Catat Tagihan Baru" di panel kiri setelah makan atau belanja bareng.'
+                                                    : 'Coba pilih filter lain atau ubah kata kunci pencarian.',
+                                              ),
+                                            )
+                                          : gridCols == 2
+                                              ? GridView.builder(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                    bottom: 36,
+                                                  ),
+                                                  gridDelegate:
+                                                      const SliverGridDelegateWithFixedCrossAxisCount(
+                                                    crossAxisCount: 2,
+                                                    crossAxisSpacing: 14,
+                                                    mainAxisSpacing: 14,
+                                                    mainAxisExtent: 108,
+                                                  ),
+                                                  itemCount:
+                                                      filteredBills.length,
+                                                  itemBuilder:
+                                                      (context, index) {
+                                                    final bill =
+                                                        filteredBills[index];
+                                                    return _BillLedgerRow(
+                                                      bill: bill,
+                                                      isCreator:
+                                                          bill.creatorUid ==
+                                                              currentUser.uid,
+                                                      onTap: () => context.push(
+                                                        '/groups/${widget.groupId}/bills/${bill.billId}',
+                                                      ),
+                                                    );
+                                                  },
+                                                )
+                                              : ListView.separated(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                    bottom: 36,
+                                                  ),
+                                                  itemCount:
+                                                      filteredBills.length,
+                                                  separatorBuilder: (_, __) =>
+                                                      const SizedBox(
+                                                    height: 10,
+                                                  ),
+                                                  itemBuilder:
+                                                      (context, index) {
+                                                    final bill =
+                                                        filteredBills[index];
+                                                    return _BillLedgerRow(
+                                                      bill: bill,
+                                                      isCreator:
+                                                          bill.creatorUid ==
+                                                              currentUser.uid,
+                                                      onTap: () => context.push(
+                                                        '/groups/${widget.groupId}/bills/${bill.billId}',
+                                                      ),
+                                                    );
+                                                  },
+                                                ),
+                                ),
+                              ],
                             ),
+                          ),
                         ],
                       ),
-                    ),
+                    );
+                  }
+
+                  // Layout Android / Mobile asli (single-column + FAB)
+                  return CustomScrollView(
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
+                          child: summaryCard,
+                        ),
+                      ),
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+                          child: debtShortcutCard,
+                        ),
+                      ),
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SectionHeader(
+                                title:
+                                    'Daftar Tagihan (${filteredBills.length})',
+                                trailing: myMonthlySpendingIdr > 0
+                                    ? StatusTag(
+                                        label:
+                                            'Bulan ini: ${myMonthlySpendingIdr.toRupiah()}',
+                                        backgroundColor: AppTheme.sageWash,
+                                        foregroundColor:
+                                            AppTheme.primaryEmerald,
+                                      )
+                                    : null,
+                              ),
+                              if (allBills.isNotEmpty) ...[
+                                const SizedBox(height: 10),
+                                searchField,
+                              ],
+                              const SizedBox(height: 10),
+                              filterChipsRow,
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (snapshot.connectionState == ConnectionState.waiting &&
+                          !snapshot.hasData)
+                        const SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(18, 4, 18, 80),
+                            child: SkeletonCardList(count: 3, cardHeight: 82),
+                          ),
+                        )
+                      else if (filteredBills.isEmpty)
+                        SliverToBoxAdapter(
+                          child: EmptyStateView(
+                            icon: Icons.receipt_long_outlined,
+                            title: allBills.isEmpty
+                                ? 'Belum ada tagihan dicatat'
+                                : _billSearchQuery.trim().isNotEmpty
+                                    ? 'Tagihan "${_billSearchQuery.trim()}" tidak ditemukan'
+                                    : 'Tidak ada tagihan di filter ini',
+                            subtitle: allBills.isEmpty
+                                ? 'Tekan "Catat Tagihan" di kanan bawah setelah makan atau belanja bareng.'
+                                : 'Coba pilih filter lain atau ubah kata kunci pencarian.',
+                          ),
+                        )
+                      else
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(18, 2, 18, 96),
+                          sliver: SliverList.separated(
+                            itemCount: filteredBills.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (context, index) {
+                              final bill = filteredBills[index];
+                              return _BillLedgerRow(
+                                bill: bill,
+                                isCreator: bill.creatorUid == currentUser.uid,
+                                onTap: () => context.push(
+                                  '/groups/${widget.groupId}/bills/${bill.billId}',
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                    ],
                   );
                 },
               ),

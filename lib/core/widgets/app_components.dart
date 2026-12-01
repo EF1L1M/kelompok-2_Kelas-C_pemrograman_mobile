@@ -9,6 +9,214 @@ import '../theme/app_theme.dart';
 // Komponen bersih, terukur, minim ornamen, dan konsisten di seluruh layar.
 // ============================================================================
 
+/// Helper breakpoint responsif agar layout penuh & proporsional di Windows/Web
+/// sekaligus tetap nyaman di layar HP.
+class ResponsiveLayout {
+  static bool isDesktop(BuildContext context) =>
+      MediaQuery.sizeOf(context).width >= 900;
+
+  static bool isWideDesktop(BuildContext context) =>
+      MediaQuery.sizeOf(context).width >= 1280;
+
+  static double horizontalPadding(BuildContext context) {
+    final w = MediaQuery.sizeOf(context).width;
+    if (w >= 1280) return 36;
+    if (w >= 900) return 28;
+    return 18;
+  }
+}
+
+/// Ikon pemindai struk berbasis vektor (CustomPaint) — tidak bergantung pada
+/// glyph font ikon tertentu sehingga selalu tampil tajam di Android, Web & Windows.
+class ScannerIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+
+  const ScannerIcon({
+    super.key,
+    this.size = 20,
+    this.color = AppTheme.primaryEmerald,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        size: Size.square(size),
+        painter: _ScannerIconPainter(color),
+      ),
+    );
+  }
+}
+
+class _ScannerIconPainter extends CustomPainter {
+  final Color color;
+  const _ScannerIconPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 24.0;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0 * s
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    // 4 sudut bingkai pindai
+    final corners = Path()
+      ..moveTo(3 * s, 8 * s)
+      ..lineTo(3 * s, 5 * s)
+      ..quadraticBezierTo(3 * s, 3 * s, 5 * s, 3 * s)
+      ..lineTo(8 * s, 3 * s)
+      ..moveTo(16 * s, 3 * s)
+      ..lineTo(19 * s, 3 * s)
+      ..quadraticBezierTo(21 * s, 3 * s, 21 * s, 5 * s)
+      ..lineTo(21 * s, 8 * s)
+      ..moveTo(21 * s, 16 * s)
+      ..lineTo(21 * s, 19 * s)
+      ..quadraticBezierTo(21 * s, 21 * s, 19 * s, 21 * s)
+      ..lineTo(16 * s, 21 * s)
+      ..moveTo(8 * s, 21 * s)
+      ..lineTo(5 * s, 21 * s)
+      ..quadraticBezierTo(3 * s, 21 * s, 3 * s, 19 * s)
+      ..lineTo(3 * s, 16 * s);
+    canvas.drawPath(corners, paint);
+
+    // Garis pindai horizontal di tengah
+    canvas.drawLine(Offset(6 * s, 12 * s), Offset(18 * s, 12 * s), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScannerIconPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+/// Shell 2-kolom penuh untuk layar Auth di Windows/Desktop (>= 900px).
+class DesktopAuthSplitShell extends StatelessWidget {
+  final Widget formChild;
+  final String headline;
+  final String subheadline;
+
+  const DesktopAuthSplitShell({
+    super.key,
+    required this.formChild,
+    this.headline = 'Patungan bareng teman,\nadil sampai rupiah terakhir.',
+    this.subheadline =
+        'Pindai struk, bagi sesuai item pesanan, dan pantau pelunasan grup tanpa rasa canggung.',
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (!ResponsiveLayout.isDesktop(context)) {
+      return formChild;
+    }
+
+    return Row(
+      children: [
+        Expanded(
+          flex: 5,
+          child: Container(
+            color: AppTheme.primaryEmerald,
+            padding: const EdgeInsets.symmetric(horizontal: 52, vertical: 44),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    BagiTigaKanLogo(size: 38),
+                    SizedBox(width: 12),
+                    BagiTigaKanWordmark(fontSize: 22, onDark: true),
+                  ],
+                ),
+                const Spacer(),
+                Text(
+                  headline,
+                  style: const TextStyle(
+                    fontSize: 34,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.9,
+                    height: 1.18,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  subheadline,
+                  style: TextStyle(
+                    fontSize: 15,
+                    height: 1.55,
+                    color: Colors.white.withValues(alpha: 0.82),
+                  ),
+                ),
+                const SizedBox(height: 32),
+                _brandFeatureRow(
+                  Icons.photo_camera_rounded,
+                  'Pindai struk otomatis & konversi kurs ke Rupiah',
+                ),
+                const SizedBox(height: 14),
+                _brandFeatureRow(
+                  Icons.pie_chart_outline_rounded,
+                  'Bagi pajak, layanan & diskon proporsional tanpa selisih Rp 0',
+                ),
+                const SizedBox(height: 14),
+                _brandFeatureRow(
+                  Icons.account_balance_wallet_outlined,
+                  'Catat pembayaran lunas atau cicilan lewat Utang Bareng',
+                ),
+                const Spacer(),
+                Text(
+                  'BagiTigaKan · Smart Split-Bill',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: Colors.white.withValues(alpha: 0.6),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          flex: 6,
+          child: Container(
+            color: AppTheme.warmCream,
+            child: Center(child: formChild),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _brandFeatureRow(IconData icon, String text) {
+    return Row(
+      children: [
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Icon(icon, size: 18, color: Colors.white),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color: Colors.white.withValues(alpha: 0.92),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Helper getaran halus (haptic) yang aman dipanggil di Mobile & Web.
 class AppHaptics {
   static void selection() {

@@ -127,16 +127,17 @@ class _LoginScreenState extends State<LoginScreen> with FormValidatorMixin {
 
         return Scaffold(
           backgroundColor: AppTheme.warmCream,
-          body: SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 28,
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 400),
-                  child: Form(
+          body: DesktopAuthSplitShell(
+            formChild: SafeArea(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 28,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 400),
+                    child: Form(
                     key: _formKey,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -348,6 +349,7 @@ class _LoginScreenState extends State<LoginScreen> with FormValidatorMixin {
                 ),
               ),
             ),
+          ),
           ),
         );
       },
