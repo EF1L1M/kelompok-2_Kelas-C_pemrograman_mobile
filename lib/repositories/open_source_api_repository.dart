@@ -220,10 +220,10 @@ class OpenSourceApiRepository {
       );
     } on FormatException catch (e) {
       return ApiFailure(errorMessage: e.message);
-    } catch (e) {
-      return ApiFailure(
+    } catch (_) {
+      return const ApiFailure(
         errorMessage:
-            'Gagal memindai struk ($e). Silakan isi item secara manual.',
+            'Gagal memindai struk. Pastikan foto jelas lalu coba lagi, atau isi item secara manual.',
       );
     }
   }

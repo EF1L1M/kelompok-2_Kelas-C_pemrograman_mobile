@@ -31,7 +31,7 @@ Future<void> main() async {
   // 1. Inisialisasi Firebase & sambungkan ke Cloud / Local Emulator Suite
   await FirebaseAppConfig.initialize();
 
-  // 2. Inisialisasi Push Notifications (Foreground, Background, Terminated)
+  // 2. Inisialisasi dispatcher banner notifikasi in-app (foreground)
   await NotificationService.instance.initialize();
 
   // 3. Muat preferensi onboarding lokal sebelum merender aplikasi
@@ -83,6 +83,7 @@ class _SmartSplitBillAppState extends State<SmartSplitBillApp> {
     _groupCubit = GroupCubit(
       groupRepository: _groupRepository,
       settlementRepository: _settlementRepository,
+      debtLedgerRepository: _debtLedgerRepository,
     );
 
     // Sinkronkan GroupCubit saat pengguna login/keluar

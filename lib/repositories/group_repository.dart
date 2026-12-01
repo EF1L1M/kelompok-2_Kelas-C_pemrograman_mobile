@@ -588,6 +588,12 @@ class GroupRepository {
         await payDoc.reference.delete();
       }
 
+      // Hapus seluruh log cooldown pengingat (`groups/{gid}/reminder_logs`)
+      final reminderLogsSnap = await groupRef.collection('reminder_logs').get();
+      for (final logDoc in reminderLogsSnap.docs) {
+        await logDoc.reference.delete();
+      }
+
       // Hapus invite_code sebelum menghapus anggota (agar rule isGroupAdmin tetap lolos)
       if (inviteCode != null && inviteCode.isNotEmpty) {
         await _inviteCodesCol.doc(inviteCode).delete();

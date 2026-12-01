@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../core/exceptions/auth_exception.dart';
 import '../../../core/extensions/format_extensions.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/patungin_patterns.dart';
@@ -329,7 +330,13 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Gagal menyimpan tagihan: $e'),
+                            content: Text(
+                              AppAuthException.friendlyMessage(
+                                e,
+                                fallback:
+                                    'Gagal menyimpan tagihan. Periksa koneksimu lalu coba lagi ya.',
+                              ),
+                            ),
                             backgroundColor: AppTheme.statusRejected,
                           ),
                         );
@@ -640,7 +647,13 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
       final label = source == ImageSource.camera ? 'kamera' : 'galeri';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Tidak bisa membuka $label: $e'),
+          content: Text(
+            AppAuthException.friendlyMessage(
+              e,
+              fallback:
+                  'Tidak bisa membuka $label. Pastikan izin akses sudah diberikan ya.',
+            ),
+          ),
           backgroundColor: AppTheme.statusRejected,
         ),
       );
@@ -840,7 +853,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Tambahkan menu manual atau klik "Pilih Contoh Struk" di atas untuk mengisi otomatis.',
+                  'Tambahkan menu manual atau ketuk "Pindai Struk" di atas untuk mengisi otomatis.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12.5, color: AppTheme.mutedInk),
                 ),
@@ -1199,17 +1212,13 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  CircleAvatar(
+                  UserAvatar(
+                    initials: split.user.initials,
+                    photoUrl: split.user.photoUrl,
                     radius: 16,
                     backgroundColor: pal.bg,
-                    child: Text(
-                      split.user.initials,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
-                        color: pal.fg,
-                      ),
-                    ),
+                    foregroundColor: pal.fg,
+                    fontSize: 11,
                   ),
                   const SizedBox(width: 10),
                   Expanded(

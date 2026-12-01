@@ -360,6 +360,116 @@ class DebtLedgerRepository {
     return controller.stream;
   }
 
+  /// Stream real-time seluruh pembayaran berstatus `pending` dalam satu grup.
+  Stream<List<DebtPaymentModel>> watchGroupPendingPayments(String groupId) {
+    return _paymentsCol(groupId)
+        .where('status', isEqualTo: DebtPaymentStatus.pending.name)
+        .snapshots()
+        .map(
+          (snap) => snap.docs
+              .map((d) => DebtPaymentModel.fromMap(d.data(), docId: d.id))
+              .toList()
+            ..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
+        );
+  }
+
+  /// Stream real-time seluruh pembayaran berstatus `pending` lintas grup pengguna.
+  Stream<List<DebtPaymentModel>> watchPendingPaymentsForGroups(
+    List<GroupModel> groups,
+  ) {
+    if (groups.isEmpty) {
+      return Stream.value(const []);
+    }
+
+    late StreamController<List<DebtPaymentModel>> controller;
+    final Map<String, List<DebtPaymentModel>> byGroup = {};
+    final List<StreamSubscription<List<DebtPaymentModel>>> subs = [];
+
+    void emitCombined() {
+      if (controller.isClosed) return;
+      final combined = byGroup.values.expand((list) => list).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      controller.add(combined);
+    }
+
+    controller = StreamController<List<DebtPaymentModel>>(
+      onListen: () {
+        for (final group in groups) {
+          byGroup[group.groupId] = const [];
+          final sub = watchGroupPendingPayments(group.groupId).listen(
+            (payments) {
+              byGroup[group.groupId] = payments;
+              emitCombined();
+            },
+            onError: (_) {
+              byGroup[group.groupId] = const [];
+              emitCombined();
+            },
+          );
+          subs.add(sub);
+        }
+      },
+      onCancel: () async {
+        for (final sub in subs) {
+          await sub.cancel();
+        }
+      },
+    );
+
+    return controller.stream;
+  }
+
+  static const Duration reminderCooldown = Duration(hours: 6);
+
+  /// Memastikan pengingat ramah ke anggota yang sama tidak dispam lintas sesi/perangkat.
+  /// Melempar [AppAuthException] jika pengingat sebelumnya dikirim < 6 jam yang lalu.
+  static Future<void> enforceAndRecordReminderCooldown({
+    required FirebaseFirestore firestore,
+    required String groupId,
+    required String senderUid,
+    required String receiverUid,
+  }) async {
+    final logRef = firestore
+        .collection('groups')
+        .doc(groupId)
+        .collection('reminder_logs')
+        .doc('${senderUid}_$receiverUid');
+
+    final now = DateTime.now();
+    final snap = await logRef.get();
+    if (snap.exists && snap.data() != null) {
+      final raw = snap.data()!['last_sent_at'];
+      DateTime? lastSent;
+      if (raw is Timestamp) {
+        lastSent = raw.toDate();
+      } else if (raw is String) {
+        lastSent = DateTime.tryParse(raw);
+      }
+      if (lastSent != null) {
+        final elapsed = now.difference(lastSent);
+        if (elapsed < reminderCooldown) {
+          final remaining = reminderCooldown - elapsed;
+          final hours = remaining.inHours;
+          final mins = remaining.inMinutes % 60;
+          final waitLabel = hours > 0
+              ? (mins > 0 ? '$hours jam $mins menit' : '$hours jam')
+              : '${math.max(1, mins)} menit';
+          throw AppAuthException(
+            code: 'reminder-cooldown',
+            message:
+                'Kamu baru saja mengirim pengingat ke teman ini. Tunggu $waitLabel lagi ya biar tidak mengganggu.',
+          );
+        }
+      }
+    }
+
+    await logRef.set({
+      'sender_uid': senderUid,
+      'receiver_uid': receiverUid,
+      'last_sent_at': now.toIso8601String(),
+    });
+  }
+
   Future<List<BillModel>> _billsByCreditor(
     String groupId,
     String creditorUid,
@@ -464,7 +574,7 @@ class DebtLedgerRepository {
         type: NotifType.debtPaymentClaim,
         message: isFull
             ? '$payerName melunasi seluruh utangnya ${amount.toRupiah()}$viaMethod. '
-                'Cek lalu konfirmasi di menu Utang & Piutang.'
+                'Cek lalu konfirmasi di menu Utang Bareng.'
             : '$payerName membayar ${amount.toRupiah()}$viaMethod dari total '
                 '${outstanding.toRupiah()}. Sisa setelah dikonfirmasi: '
                 '${remainingAfter.toRupiah()}.',
@@ -640,7 +750,7 @@ class DebtLedgerRepository {
     }
   }
 
-  /// Aksi Penalang: mengingatkan anggota tentang total sisa utangnya.
+  /// Aksi Yang Bayar Dulu: mengingatkan anggota tentang total sisa utangnya.
   Future<void> sendDebtReminder({
     required String groupId,
     required String creditorUid,
@@ -648,6 +758,12 @@ class DebtLedgerRepository {
     required double outstandingIdr,
   }) async {
     try {
+      await enforceAndRecordReminderCooldown(
+        firestore: _firestore,
+        groupId: groupId,
+        senderUid: creditorUid,
+        receiverUid: debtorUid,
+      );
       final creditorName = await _nameOf(creditorUid);
       await _notify(
         receiverUid: debtorUid,
@@ -658,6 +774,8 @@ class DebtLedgerRepository {
             'Pengingat ramah dari $creditorName: total utangmu saat ini '
             '${outstandingIdr.toRupiah()}. Bisa dibayar lunas atau sebagian.',
       );
+    } on AppAuthException {
+      rethrow;
     } on FirebaseException catch (e) {
       throw AppAuthException.fromFirebaseCode(e.code);
     }

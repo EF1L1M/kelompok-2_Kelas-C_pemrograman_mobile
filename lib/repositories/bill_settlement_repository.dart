@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../core/exceptions/auth_exception.dart';
 import '../core/extensions/format_extensions.dart';
@@ -368,11 +369,13 @@ class BillSettlementRepository {
     );
   }
 
-  /// Menghasilkan daftar tagihan aktif yang perlu perhatian pengguna (Beranda)
+  /// Menghasilkan daftar tagihan aktif yang perlu perhatian pengguna (Beranda),
+  /// sekaligus menyinkronkan pembayaran `pending` dari menu Utang Bareng.
   List<ActionableBillItem> buildActionableBills({
     required String userUid,
     required List<GroupModel> groups,
     required List<BillModel> bills,
+    List<DebtPaymentModel> pendingPayments = const [],
   }) {
     final Map<String, String> groupNames = {
       for (final g in groups) g.groupId: g.groupName,
@@ -389,13 +392,27 @@ class BillSettlementRepository {
       final parts = bill.participantSummaries.values.toList();
 
       if (bill.creatorUid == userUid) {
-        final pendingClaims = parts
+        final legacyPendingUids = parts
             .where(
               (p) =>
                   p.debtorUid != userUid &&
                   p.paymentStatus == PaymentStatus.pending,
             )
-            .toList();
+            .map((p) => p.debtorUid)
+            .toSet();
+        final unpaidOtherUids = parts
+            .where((p) => p.debtorUid != userUid && p.outstandingIdr > 0.5)
+            .map((p) => p.debtorUid)
+            .toSet();
+        final ledgerPendingCount = pendingPayments
+            .where(
+              (p) =>
+                  p.groupId == bill.groupId &&
+                  p.payeeUid == userUid &&
+                  p.status == DebtPaymentStatus.pending &&
+                  unpaidOtherUids.contains(p.payerUid),
+            )
+            .length;
         final unpaidOthers = parts
             .where((p) => p.debtorUid != userUid)
             .fold<double>(0.0, (acc, p) => acc + p.outstandingIdr);
@@ -408,20 +425,35 @@ class BillSettlementRepository {
               isCreator: true,
               amountIdr: unpaidOthers,
               myStatus: PaymentStatus.paid,
-              pendingVerificationCount: pendingClaims.length,
+              pendingVerificationCount:
+                  legacyPendingUids.length + ledgerPendingCount,
             ),
           );
         }
       } else {
         final myPart = parts.where((p) => p.debtorUid == userUid).firstOrNull;
-        if (myPart != null && myPart.paymentStatus != PaymentStatus.paid) {
+        if (myPart != null &&
+            myPart.paymentStatus != PaymentStatus.paid &&
+            myPart.outstandingIdr > 0.5) {
+          final double pendingToCreator = pendingPayments
+              .where(
+                (p) =>
+                    p.groupId == bill.groupId &&
+                    p.payerUid == userUid &&
+                    p.payeeUid == bill.creatorUid &&
+                    p.status == DebtPaymentStatus.pending,
+              )
+              .fold<double>(0.0, (acc, p) => acc + p.amountIdr);
+          final PaymentStatus effectiveStatus =
+              pendingToCreator > 0.5 ? PaymentStatus.pending : myPart.paymentStatus;
+
           items.add(
             ActionableBillItem(
               bill: bill,
               groupName: groupName,
               isCreator: false,
               amountIdr: myPart.outstandingIdr,
-              myStatus: myPart.paymentStatus,
+              myStatus: effectiveStatus,
               pendingVerificationCount: 0,
             ),
           );
@@ -682,11 +714,16 @@ class BillSettlementRepository {
                 PaymentStatus.paid.name;
           });
 
+      final now = DateTime.now();
+      final double newlyPaid =
+          math.max(0, current.totalDueIdr - current.paidAmountIdr).toDouble();
       final batch = _firestore.batch();
       batch.update(partRef, {
         'payment_status': nextStatus.name,
         if (isApproved) 'paid_amount_idr': current.totalDueIdr,
-        'verified_at': isApproved ? DateTime.now().toIso8601String() : null,
+        if (isApproved && current.paymentMethod.isEmpty)
+          'payment_method': 'Tunai',
+        'verified_at': isApproved ? now.toIso8601String() : null,
       });
       batch.update(billRef, {
         'status': allPaid ? BillStatus.settled.name : BillStatus.open.name,
@@ -695,6 +732,26 @@ class BillSettlementRepository {
           'participant_summaries.$debtorUid.paid_amount_idr':
               current.totalDueIdr,
       });
+      // Catat juga ke riwayat pembayaran Utang Bareng agar histori tetap sinkron (B4)
+      if (isApproved && debtorUid != requesterUid && newlyPaid > 0.5) {
+        final payRef = _groupsCol.doc(groupId).collection('payments').doc();
+        final manualPayment = DebtPaymentModel(
+          paymentId: payRef.id,
+          groupId: groupId,
+          payerUid: debtorUid,
+          payeeUid: requesterUid,
+          amountIdr: newlyPaid.roundToDouble(),
+          method: current.paymentMethod.isNotEmpty
+              ? current.paymentMethod
+              : 'Tunai',
+          note: 'Ditandai lunas langsung pada "${bill.title}"',
+          status: DebtPaymentStatus.confirmed,
+          allocations: {bill.billId: newlyPaid.roundToDouble()},
+          createdAt: now,
+          resolvedAt: now,
+        );
+        batch.set(payRef, manualPayment.toMap());
+      }
       await batch.commit();
 
       final creatorDoc = await _usersCol.doc(requesterUid).get();
@@ -759,6 +816,13 @@ class BillSettlementRepository {
           message: 'Hanya pembuat tagihan yang dapat mengirim pengingat.',
         );
       }
+
+      await DebtLedgerRepository.enforceAndRecordReminderCooldown(
+        firestore: _firestore,
+        groupId: groupId,
+        senderUid: requesterUid,
+        receiverUid: targetDebtorUid,
+      );
 
       final partSnap =
           await billRef.collection('participants').doc(targetDebtorUid).get();

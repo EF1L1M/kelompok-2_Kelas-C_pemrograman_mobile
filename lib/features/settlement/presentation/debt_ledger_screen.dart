@@ -67,8 +67,10 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
     );
   }
 
-  String _errorText(Object e) =>
-      e is AppAuthException ? e.message : 'Terjadi kesalahan: $e';
+  String _errorText(Object e) => AppAuthException.friendlyMessage(
+        e,
+        fallback: 'Gagal memproses pembayaran. Coba lagi sebentar ya.',
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -97,7 +99,7 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Utang & Piutang',
+                  'Utang Bareng',
                   style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
                 ),
                 if (snap.data != null)
