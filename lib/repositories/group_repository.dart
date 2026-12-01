@@ -421,13 +421,11 @@ class GroupRepository {
         final bill = BillModel.fromMap(billDoc.data(), docId: billDoc.id);
         final isCreatorWithUnpaidOthers = bill.creatorUid == targetUserUid &&
             bill.participantSummaries.values.any(
-              (p) =>
-                  p.debtorUid != targetUserUid &&
-                  p.paymentStatus != PaymentStatus.paid,
+              (p) => p.debtorUid != targetUserUid && p.outstandingIdr > 0.5,
             );
         final targetSummary = bill.participantSummaries[targetUserUid];
-        final hasUnpaidDebt = targetSummary != null &&
-            targetSummary.paymentStatus != PaymentStatus.paid;
+        final hasUnpaidDebt =
+            targetSummary != null && targetSummary.outstandingIdr > 0.5;
 
         if (isCreatorWithUnpaidOthers || hasUnpaidDebt) {
           throw AppAuthException(
@@ -436,6 +434,25 @@ class GroupRepository {
                 'Anggota belum bisa dikeluarkan karena masih ada tagihan yang belum lunas di "${bill.title}".',
           );
         }
+      }
+
+      // Cek juga apakah masih ada pembayaran utang `pending` yang melibatkan anggota ini
+      final pendingPaymentsSnap = await _groupsCol
+          .doc(groupId)
+          .collection('payments')
+          .where('status', isEqualTo: DebtPaymentStatus.pending.name)
+          .get();
+      final hasPendingPayment = pendingPaymentsSnap.docs.any((doc) {
+        final data = doc.data();
+        return data['payer_uid'] == targetUserUid ||
+            data['payee_uid'] == targetUserUid;
+      });
+      if (hasPendingPayment) {
+        throw const AppAuthException(
+          code: 'member-has-pending-payments',
+          message:
+              'Anggota belum bisa dikeluarkan karena masih ada pembayaran utang yang menunggu konfirmasi.',
+        );
       }
 
       final batch = _firestore.batch();
@@ -479,13 +496,11 @@ class GroupRepository {
         final bill = BillModel.fromMap(billDoc.data(), docId: billDoc.id);
         final isCreatorWithUnpaidOthers = bill.creatorUid == userUid &&
             bill.participantSummaries.values.any(
-              (p) =>
-                  p.debtorUid != userUid &&
-                  p.paymentStatus != PaymentStatus.paid,
+              (p) => p.debtorUid != userUid && p.outstandingIdr > 0.5,
             );
         final mySummary = bill.participantSummaries[userUid];
         final hasUnpaidDebt =
-            mySummary != null && mySummary.paymentStatus != PaymentStatus.paid;
+            mySummary != null && mySummary.outstandingIdr > 0.5;
 
         if (isCreatorWithUnpaidOthers || hasUnpaidDebt) {
           throw AppAuthException(
@@ -494,6 +509,23 @@ class GroupRepository {
                 'Kamu belum bisa keluar karena masih ada tagihan yang belum lunas di "${bill.title}".',
           );
         }
+      }
+
+      final pendingPaymentsSnap = await _groupsCol
+          .doc(groupId)
+          .collection('payments')
+          .where('status', isEqualTo: DebtPaymentStatus.pending.name)
+          .get();
+      final hasPendingPayment = pendingPaymentsSnap.docs.any((doc) {
+        final data = doc.data();
+        return data['payer_uid'] == userUid || data['payee_uid'] == userUid;
+      });
+      if (hasPendingPayment) {
+        throw const AppAuthException(
+          code: 'member-has-pending-payments',
+          message:
+              'Kamu belum bisa keluar karena masih ada pembayaran utang yang menunggu konfirmasi.',
+        );
       }
 
       final batch = _firestore.batch();
@@ -548,6 +580,12 @@ class GroupRepository {
           await pDoc.reference.delete();
         }
         await billDoc.reference.delete();
+      }
+
+      // Hapus seluruh dokumen riwayat pembayaran utang (`groups/{gid}/payments`)
+      final paymentsSnap = await groupRef.collection('payments').get();
+      for (final payDoc in paymentsSnap.docs) {
+        await payDoc.reference.delete();
       }
 
       // Hapus invite_code sebelum menghapus anggota (agar rule isGroupAdmin tetap lolos)

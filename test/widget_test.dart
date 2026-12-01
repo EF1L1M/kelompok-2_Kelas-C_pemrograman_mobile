@@ -457,6 +457,38 @@ void main() {
       expect(summary, contains('Andi Pratama'));
       expect(summary, contains('Budi Santoso: Rp 30.000 (Belum Bayar)'));
       expect(summary, contains('÷ split_fairly(n)'));
+
+      // Uji status pembayaran parsial pada ringkasan siap salin
+      final richPartial = RichBillDetail(
+        bill: bill,
+        creator: members[0],
+        items: const [],
+        assignmentsByItem: const {},
+        participants: [
+          rich.participants.first,
+          ParticipantWithProfile(
+            participant: const BillParticipantModel(
+              participantId: 'p2',
+              billId: 'b_share',
+              debtorUid: 'u_budi',
+              itemsSubtotalIdr: 30000,
+              taxShareIdr: 0,
+              serviceShareIdr: 0,
+              discountShareIdr: 0,
+              totalDueIdr: 30000,
+              paidAmountIdr: 10000,
+              paymentStatus: PaymentStatus.unpaid,
+            ),
+            user: members[1],
+            assignedItems: const [],
+          ),
+        ],
+      );
+      final partialSummary = repo.buildShareableBillSummary(richPartial);
+      expect(
+        partialSummary,
+        contains('Budi Santoso: Rp 30.000 (Sudah bayar Rp 10.000, sisa Rp 20.000)'),
+      );
     });
 
     testWidgets(

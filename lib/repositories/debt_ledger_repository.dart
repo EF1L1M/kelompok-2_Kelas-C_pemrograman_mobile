@@ -259,19 +259,28 @@ class DebtLedgerRepository {
   CollectionReference<Map<String, dynamic>> get _usersCol =>
       _firestore.collection('users');
 
+  static const Duration _profileCacheTtl = Duration(seconds: 15);
   final Map<String, AppUser> _profileCache = {};
+  final Map<String, DateTime> _profileCacheFetchedAt = {};
 
   Future<Map<String, AppUser>> _profilesFor(Iterable<String> uids) async {
-    final missing = uids.where((u) => !_profileCache.containsKey(u)).toSet();
+    final now = DateTime.now();
+    final staleOrMissing = uids.where((u) {
+      final fetchedAt = _profileCacheFetchedAt[u];
+      if (!_profileCache.containsKey(u) || fetchedAt == null) return true;
+      return now.difference(fetchedAt) > _profileCacheTtl;
+    }).toSet();
+
     await Future.wait(
-      missing.map((uid) async {
+      staleOrMissing.map((uid) async {
         try {
           final doc = await _usersCol.doc(uid).get();
           if (doc.exists && doc.data() != null) {
             _profileCache[uid] = AppUser.fromMap(doc.data()!, docId: doc.id);
+            _profileCacheFetchedAt[uid] = DateTime.now();
           }
         } catch (_) {
-          // Profil gagal dimuat -> tampilkan nama cadangan "Anggota".
+          // Profil gagal dimuat -> pertahankan cache lama atau nama cadangan "Anggota".
         }
       }),
     );
@@ -518,54 +527,98 @@ class DebtLedgerRepository {
         return;
       }
 
+      if (payment.amountIdr > outstandingBefore + 0.5) {
+        throw AppAuthException(
+          code: 'amount-exceeds-outstanding',
+          message:
+              'Nominal pembayaran (${payment.amountIdr.toRupiah()}) melebihi sisa utang saat ini (${outstandingBefore.toRupiah()}). Tolak pembayaran ini agar temanmu bisa kirim nominal terbaru.',
+        );
+      }
+
       final allocations = DebtLedgerCalculator.allocateFifo(
         amountIdr: payment.amountIdr,
         linesOldestFirst: lines,
       );
 
-      final batch = _firestore.batch();
-      for (final line in lines) {
-        final alloc = allocations[line.bill.billId];
-        if (alloc == null) continue;
-
-        final debtor = payment.payerUid;
-        final newPaid = line.paidIdr + alloc;
-        final fullyPaid = newPaid >= line.totalDueIdr - 0.5;
-        final PaymentStatus newStatus = fullyPaid
-            ? PaymentStatus.paid
-            : (line.status == PaymentStatus.rejected
-                ? PaymentStatus.unpaid
-                : line.status);
-
-        // Status tagihan menjadi `settled` bila semua peserta sudah lunas.
-        final allSettled = line.bill.participantSummaries.values.every(
-          (s) => s.debtorUid == debtor
-              ? fullyPaid
-              : s.paymentStatus == PaymentStatus.paid || s.outstandingIdr <= 0.5,
+      // Jalankan dalam transaksi atomik agar konfirmasi ganda tidak terjadi
+      await _firestore.runTransaction((tx) async {
+        final freshPaymentSnap = await tx.get(paymentRef);
+        if (!freshPaymentSnap.exists || freshPaymentSnap.data() == null) {
+          throw const AppAuthException(
+            code: 'payment-not-found',
+            message: 'Data pembayaran tidak ditemukan.',
+          );
+        }
+        final freshStatus = DebtPaymentStatus.fromString(
+          (freshPaymentSnap.data()!['status'] as String?) ?? 'pending',
         );
+        if (freshStatus != DebtPaymentStatus.pending) {
+          throw const AppAuthException(
+            code: 'already-resolved',
+            message: 'Pembayaran ini sudah diproses sebelumnya.',
+          );
+        }
 
-        final billRef = _billsCol(groupId).doc(line.bill.billId);
-        final partRef = billRef.collection('participants').doc(debtor);
-        batch.update(partRef, {
-          'paid_amount_idr': fullyPaid ? line.totalDueIdr : newPaid,
-          'payment_status': newStatus.name,
-          'payment_method': payment.method,
-          if (fullyPaid) 'verified_at': now.toIso8601String(),
+        // Baca seluruh dokumen tagihan terkait terlebih dahulu di dalam transaksi
+        final Map<String, BillModel> freshBills = {};
+        for (final line in lines) {
+          if (!allocations.containsKey(line.bill.billId)) continue;
+          final billSnap = await tx.get(_billsCol(groupId).doc(line.bill.billId));
+          if (billSnap.exists && billSnap.data() != null) {
+            freshBills[line.bill.billId] =
+                BillModel.fromMap(billSnap.data()!, docId: billSnap.id);
+          }
+        }
+
+        for (final line in lines) {
+          final alloc = allocations[line.bill.billId];
+          final freshBill = freshBills[line.bill.billId];
+          if (alloc == null || freshBill == null) continue;
+
+          final debtor = payment.payerUid;
+          final freshSummary = freshBill.participantSummaries[debtor];
+          final currentPaid = freshSummary?.paidAmountIdr ?? line.paidIdr;
+          final currentDue = freshSummary?.totalDueIdr ?? line.totalDueIdr;
+          final newPaid = math.min(currentDue, currentPaid + alloc).toDouble();
+          final fullyPaid = newPaid >= currentDue - 0.5;
+          final currentStatus = freshSummary?.paymentStatus ?? line.status;
+          final PaymentStatus newStatus = fullyPaid
+              ? PaymentStatus.paid
+              : (currentStatus == PaymentStatus.rejected
+                  ? PaymentStatus.unpaid
+                  : currentStatus);
+
+          // Status tagihan menjadi `settled` bila semua peserta sudah lunas.
+          final allSettled = freshBill.participantSummaries.values.every(
+            (s) => s.debtorUid == debtor
+                ? fullyPaid
+                : s.paymentStatus == PaymentStatus.paid ||
+                    s.outstandingIdr <= 0.5,
+          );
+
+          final billRef = _billsCol(groupId).doc(line.bill.billId);
+          final partRef = billRef.collection('participants').doc(debtor);
+          tx.update(partRef, {
+            'paid_amount_idr': fullyPaid ? currentDue : newPaid,
+            'payment_status': newStatus.name,
+            'payment_method': payment.method,
+            if (fullyPaid) 'verified_at': now.toIso8601String(),
+          });
+          tx.update(billRef, {
+            'participant_summaries.$debtor.paid_amount_idr':
+                fullyPaid ? currentDue : newPaid,
+            'participant_summaries.$debtor.payment_status': newStatus.name,
+            'status':
+                allSettled ? BillStatus.settled.name : BillStatus.open.name,
+          });
+        }
+
+        tx.update(paymentRef, {
+          'status': DebtPaymentStatus.confirmed.name,
+          'resolved_at': now.toIso8601String(),
+          'allocations': allocations,
         });
-        batch.update(billRef, {
-          'participant_summaries.$debtor.paid_amount_idr':
-              fullyPaid ? line.totalDueIdr : newPaid,
-          'participant_summaries.$debtor.payment_status': newStatus.name,
-          'status':
-              allSettled ? BillStatus.settled.name : BillStatus.open.name,
-        });
-      }
-      batch.update(paymentRef, {
-        'status': DebtPaymentStatus.confirmed.name,
-        'resolved_at': now.toIso8601String(),
-        'allocations': allocations,
       });
-      await batch.commit();
 
       final allocated = allocations.values.fold<double>(0, (s, v) => s + v);
       final remaining = math.max(0, outstandingBefore - allocated).toDouble();

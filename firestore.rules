@@ -174,7 +174,8 @@ service cloud.firestore {
           request.resource.data.amount_idr == resource.data.amount_idr &&
           request.resource.data.payer_uid == resource.data.payer_uid &&
           request.resource.data.payee_uid == resource.data.payee_uid;
-        allow delete: if false;
+        // Hanya Group Admin yang boleh menghapus saat proses hapus grup
+        allow delete: if isGroupAdmin(gid);
       }
     }
 

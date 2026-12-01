@@ -40,6 +40,7 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
   Stream<GroupDebtLedger>? _ledgerStream;
   Stream<GroupModel?>? _groupStream;
   final Set<String> _busyPaymentIds = {};
+  final Set<String> _busyReminderUids = {};
 
   void _ensureStreams(String uid) {
     if (_boundUid != uid ||
@@ -112,16 +113,16 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
           ),
           bottom: const TabBar(
             labelStyle: TextStyle(fontWeight: FontWeight.w800),
-            tabs: [Tab(text: 'Utangku'), Tab(text: 'Piutangku')],
+            tabs: [Tab(text: 'Harus Dibayar'), Tab(text: 'Harus Diterima')],
           ),
         ),
         body: StreamBuilder<GroupDebtLedger>(
           stream: _ledgerStream,
           builder: (context, snap) {
             if (snap.hasError) {
-              return _CenteredMessage(
+              return const _CenteredMessage(
                 icon: Icons.error_outline_rounded,
-                text: 'Gagal memuat data utang: ${snap.error}',
+                text: 'Gagal memuat data utang. Periksa koneksi internetmu lalu coba lagi.',
               );
             }
             final ledger = snap.data;
@@ -438,21 +439,44 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              icon: const Icon(Icons.notifications_active_rounded),
-              label: const Text('Ingatkan Total Utang'),
-              onPressed: () async {
-                try {
-                  await context.read<DebtLedgerRepository>().sendDebtReminder(
-                        groupId: widget.groupId,
-                        creditorUid: myUid,
-                        debtorUid: pair.debtorUid,
-                        outstandingIdr: pair.outstandingIdr,
-                      );
-                  _showSnack('Pengingat terkirim ke ${debtor.fullName}.');
-                } catch (e) {
-                  _showSnack(_errorText(e), isError: true);
-                }
-              },
+              icon: _busyReminderUids.contains(pair.debtorUid)
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.notifications_active_rounded),
+              label: Text(
+                _busyReminderUids.contains(pair.debtorUid)
+                    ? 'Mengirim Pengingat...'
+                    : 'Ingatkan Total Utang',
+              ),
+              onPressed: _busyReminderUids.contains(pair.debtorUid)
+                  ? null
+                  : () async {
+                      setState(() => _busyReminderUids.add(pair.debtorUid));
+                      try {
+                        await context
+                            .read<DebtLedgerRepository>()
+                            .sendDebtReminder(
+                              groupId: widget.groupId,
+                              creditorUid: myUid,
+                              debtorUid: pair.debtorUid,
+                              outstandingIdr: pair.outstandingIdr,
+                            );
+                        _showSnack(
+                          'Pengingat ramah terkirim ke ${debtor.fullName}.',
+                        );
+                      } catch (e) {
+                        _showSnack(_errorText(e), isError: true);
+                      } finally {
+                        if (mounted) {
+                          setState(
+                            () => _busyReminderUids.remove(pair.debtorUid),
+                          );
+                        }
+                      }
+                    },
             ),
           ),
         ],
@@ -585,10 +609,10 @@ class _SummaryHeader extends StatelessWidget {
         children: [
           Row(
             children: [
-              stat('Total Utangku', ledger.totalIOweIdr, AppTheme.terracotta),
+              stat('Harus Dibayar', ledger.totalIOweIdr, AppTheme.terracotta),
               Container(width: 1, height: 34, color: AppTheme.softBorder),
               stat(
-                'Total Piutangku',
+                'Harus Diterima',
                 ledger.totalOwedToMeIdr,
                 AppTheme.primaryEmerald,
               ),

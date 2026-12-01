@@ -685,11 +685,15 @@ class BillSettlementRepository {
       final batch = _firestore.batch();
       batch.update(partRef, {
         'payment_status': nextStatus.name,
+        if (isApproved) 'paid_amount_idr': current.totalDueIdr,
         'verified_at': isApproved ? DateTime.now().toIso8601String() : null,
       });
       batch.update(billRef, {
         'status': allPaid ? BillStatus.settled.name : BillStatus.open.name,
         'participant_summaries.$debtorUid.payment_status': nextStatus.name,
+        if (isApproved)
+          'participant_summaries.$debtorUid.paid_amount_idr':
+              current.totalDueIdr,
       });
       await batch.commit();
 
@@ -810,17 +814,19 @@ class BillSettlementRepository {
       }
 
       final partsSnap = await billRef.collection('participants').get();
-      final hasOtherPaid = partsSnap.docs.any((doc) {
-        return doc.id != bill.creatorUid &&
-            (doc.data()['payment_status'] as String?) ==
-                PaymentStatus.paid.name;
+      final hasOtherPaidOrPartial = partsSnap.docs.any((doc) {
+        if (doc.id == bill.creatorUid) return false;
+        final data = doc.data();
+        final status = data['payment_status'] as String?;
+        final paidAmt = (data['paid_amount_idr'] as num?)?.toDouble() ?? 0.0;
+        return status == PaymentStatus.paid.name || paidAmt > 0.5;
       });
 
-      if (isCreator && !isAdmin && hasOtherPaid) {
+      if (isCreator && !isAdmin && hasOtherPaidOrPartial) {
         throw const AppAuthException(
           code: 'cannot-delete-paid-bill',
           message:
-              'Tagihan tidak dapat dihapus karena sudah ada anggota yang melunasi bagiannya.',
+              'Tagihan tidak bisa dihapus karena sudah ada anggota yang membayar (lunas atau sebagian).',
         );
       }
 
@@ -923,14 +929,22 @@ class BillSettlementRepository {
 
     for (final p in detail.participants) {
       final isCreator = p.user.uid == bill.creatorUid;
-      final statusTag = switch (p.participant.paymentStatus) {
-        PaymentStatus.paid => isCreator ? 'Yang Bayar Dulu ✅' : 'Lunas ✅',
-        PaymentStatus.pending => 'Menunggu Dicek ⏳',
-        PaymentStatus.rejected => 'Ditolak ❌',
-        PaymentStatus.unpaid => 'Belum Bayar',
-      };
+      final part = p.participant;
+      final String statusTag;
+      if (part.paymentStatus == PaymentStatus.paid) {
+        statusTag = isCreator ? 'Yang Bayar Dulu ✅' : 'Lunas ✅';
+      } else if (part.paidAmountIdr > 0.5 && part.outstandingIdr > 0.5) {
+        statusTag =
+            'Sudah bayar ${part.paidAmountIdr.toRupiah()}, sisa ${part.outstandingIdr.toRupiah()}';
+      } else {
+        statusTag = switch (part.paymentStatus) {
+          PaymentStatus.pending => 'Menunggu Dicek ⏳',
+          PaymentStatus.rejected => 'Ditolak ❌',
+          PaymentStatus.unpaid || PaymentStatus.paid => 'Belum Bayar',
+        };
+      }
       buffer.writeln(
-        '• ${p.user.fullName}: ${p.participant.totalDueIdr.toRupiah()} ($statusTag)',
+        '• ${p.user.fullName}: ${part.totalDueIdr.toRupiah()} ($statusTag)',
       );
     }
 

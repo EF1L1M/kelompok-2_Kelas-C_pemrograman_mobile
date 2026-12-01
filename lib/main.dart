@@ -147,7 +147,9 @@ class _SmartSplitBillAppState extends State<SmartSplitBillApp> {
               ],
             ),
             action: SnackBarAction(
-              label: 'BUKA TAGIHAN',
+              label: event.payload.billId.isNotEmpty
+                  ? 'BUKA TAGIHAN'
+                  : 'BUKA UTANG',
               textColor: const Color(0xFF34D399),
               onPressed: () {
                 NotificationService.instance.triggerNotificationTap(
