@@ -8,6 +8,7 @@ analyzer:
     - macos/**
     - linux/**
     - Tugas_D121241012/**
+    - "Tugas 123/**"
 include: package:flutter_lints/flutter.yaml
 
 linter:
