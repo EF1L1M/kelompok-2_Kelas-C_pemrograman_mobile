@@ -35,6 +35,11 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            // Nonaktifkan R8 aggressive minification/shrinking pada AGP 9.1 agar
+            // refleksi Firebase, DataStore Protobuf (shared_preferences), & ML Kit
+            // tidak pernah terhapus dan memicu force close saat startup APK rilis.
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

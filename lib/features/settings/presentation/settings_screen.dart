@@ -591,7 +591,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                   showLicensePage(
                     context: context,
                     applicationName: 'BagiTigaKan',
-                    applicationVersion: '0.9.1 (build 3)',
+                    applicationVersion: '0.9.2 (build 4)',
                     applicationIcon: const Padding(
                       padding: EdgeInsets.only(top: 12, bottom: 8),
                       child: BagiTigaKanLogo(size: 48),
@@ -625,8 +625,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                 ),
                 subtitle: Text(
                   FirebaseAppConfig.useEmulator
-                      ? 'Versi 0.9.1 (build 3) · Mode Emulator Lokal (${FirebaseAppConfig.emulatorHost})'
-                      : 'Versi 0.9.1 (build 3) · Terhubung ke Firebase Cloud',
+                      ? 'Versi 0.9.2 (build 4) · Mode Emulator Lokal (${FirebaseAppConfig.emulatorHost})'
+                      : 'Versi 0.9.2 (build 4) · Terhubung ke Firebase Cloud',
                   style: TextStyle(fontSize: 12.5, color: c.mutedInk),
                 ),
               ),

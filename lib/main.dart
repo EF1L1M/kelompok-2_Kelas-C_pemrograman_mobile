@@ -30,7 +30,13 @@ Future<void> main() async {
   configureAppUrlStrategy();
 
   // 1. Inisialisasi Firebase & sambungkan ke Cloud / Local Emulator Suite
-  await FirebaseAppConfig.initialize();
+  try {
+    await FirebaseAppConfig.initialize();
+  } catch (e, st) {
+    debugPrint('FirebaseAppConfig.initialize error: $e\n$st');
+    runApp(_StartupErrorApp(errorDetail: e.toString()));
+    return;
+  }
 
   // 2. Inisialisasi dispatcher banner notifikasi in-app (foreground)
   await NotificationService.instance.initialize();
@@ -47,6 +53,54 @@ Future<void> main() async {
       settingsCubit: settingsCubit,
     ),
   );
+}
+
+class _StartupErrorApp extends StatelessWidget {
+  final String errorDetail;
+  const _StartupErrorApp({required this.errorDetail});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'BagiTigaKan',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.lightTheme,
+      home: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.error_outline_rounded,
+                    size: 48,
+                    color: AppTheme.statusRejected,
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Gagal Memulai BagiTigaKan',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    errorDetail,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.mutedInk,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class SmartSplitBillApp extends StatefulWidget {
