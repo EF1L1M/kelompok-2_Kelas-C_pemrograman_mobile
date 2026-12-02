@@ -7,11 +7,12 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/exceptions/auth_exception.dart';
 import '../../../core/extensions/format_extensions.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/patungin_patterns.dart';
+import '../../../core/widgets/app_components.dart';
 import '../../../repositories/bill_settlement_repository.dart';
 import '../../../repositories/group_repository.dart';
 import '../../../repositories/open_source_api_repository.dart';
 import '../../auth/cubit/auth_cubit.dart';
+import '../../settings/cubit/app_settings_cubit.dart';
 import '../cubit/bill_split_cubit.dart';
 import '../cubit/bill_state.dart';
 
@@ -97,6 +98,15 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
         existingBill: existing,
       );
       _syncControllersFromState(_splitCubit.state);
+
+      // Terapkan mata uang bawaan dari Pengaturan saat membuat tagihan baru
+      if (existing == null && mounted) {
+        final defaultCurrency =
+            context.read<AppSettingsCubit>().state.defaultCurrency;
+        if (defaultCurrency != 'IDR') {
+          await _splitCubit.changeCurrencyAndFetchRate(defaultCurrency);
+        }
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -159,9 +169,18 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
           }
         },
         builder: (context, state) {
+          final c = context.colors;
+          final isDesktop = ResponsiveLayout.isDesktop(context);
           return Scaffold(
-            backgroundColor: AppTheme.warmCream,
+            backgroundColor: c.canvas,
             appBar: AppBar(
+              backgroundColor: isDesktop ? c.surface : c.canvas,
+              bottom: isDesktop
+                  ? PreferredSize(
+                      preferredSize: const Size.fromHeight(1),
+                      child: Divider(height: 1, color: c.border),
+                    )
+                  : null,
               leading: IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),
                 onPressed: () => context.canPop()
@@ -169,90 +188,69 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                     : context.go('/groups/${widget.groupId}'),
               ),
               title: Text(
-                widget.editBillId != null
-                    ? 'Ubah Rincian Struk'
-                    : 'Catat & Bagi Struk',
+                widget.editBillId != null ? 'Edit Tagihan' : 'Catat Tagihan',
               ),
             ),
             body: _initError != null
                 ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(28),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const OrganicPebbleBadge(
-                            size: 78,
-                            color: AppTheme.apricotWash,
-                            child: Icon(
-                              Icons.error_outline_rounded,
-                              size: 36,
-                              color: AppTheme.statusRejected,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          Text(
-                            _initError!,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14.5,
-                              color: AppTheme.darkSlate,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          ElevatedButton.icon(
-                            onPressed: _loadInitialData,
-                            icon: const Icon(Icons.refresh_rounded),
-                            label: const Text('Coba Lagi'),
-                          ),
-                        ],
+                    child: EmptyStateView(
+                      icon: Icons.error_outline_rounded,
+                      title: 'Gagal memuat data',
+                      subtitle: _initError!,
+                      action: ElevatedButton(
+                        onPressed: _loadInitialData,
+                        child: const Text('Coba Lagi'),
                       ),
                     ),
                   )
                 : switch (state) {
-              BillInitial() => const Center(child: CircularProgressIndicator()),
-              BillLoading(:final loadingStep) => Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(28),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const OrganicPebbleBadge(
-                          size: 74,
-                          color: AppTheme.sageWash,
-                          child: SizedBox(
-                            width: 28,
-                            height: 28,
-                            child: CircularProgressIndicator(strokeWidth: 2.8),
+                    BillInitial() => const Padding(
+                        padding: EdgeInsets.all(18),
+                        child: SkeletonCardList(count: 4, cardHeight: 96),
+                      ),
+                    BillLoading(:final loadingStep) => Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: AppSurfaceCard(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.4,
+                                    color: c.primary,
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                Text(
+                                  loadingStep,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 14.5,
+                                    color: c.ink,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 18),
-                        Text(
-                          loadingStep,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 15,
-                            color: AppTheme.darkSlate,
-                          ),
+                      ),
+                    BillError(:final errorMessage) => Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(errorMessage),
                         ),
-                      ],
-                    ),
-                  ),
-                ),
-              BillError(:final errorMessage) => Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(errorMessage),
-                  ),
-                ),
-              BillLoaded() => _buildLoadedContent(
-                  context,
-                  state,
-                  currentUser.uid,
-                ),
-            },
+                      ),
+                    BillLoaded() => _buildLoadedContent(
+                        context,
+                        state,
+                        currentUser.uid,
+                      ),
+                  },
           );
         },
       ),
@@ -265,333 +263,357 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
     String creatorUid,
   ) {
     final bool hasTitle = state.title.trim().isNotEmpty;
+    final bool isDesktop = ResponsiveLayout.isDesktop(context);
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760),
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 10, 18, 100),
-          children: [
-        // 1. Pita Organik Pindai Struk (Smart OCR)
-        _buildOcrRibbon(context, state),
-        const SizedBox(height: 24),
-
-        // 2. Info Tagihan & Mata Uang (Terbuka di atas kertas, tanpa kotak kaku)
-        _buildHeaderAndCurrencySection(context, state),
-        const SizedBox(height: 22),
-        const DashedDivider(),
-        const SizedBox(height: 22),
-
-        // 3. Daftar Item & Pembagian Anggota bergaya Buku Catatan
-        _buildInteractiveItemsSection(context, state),
-        const SizedBox(height: 22),
-        const DashedDivider(),
-        const SizedBox(height: 22),
-
-        // 4. Pajak Restoran, Layanan & Diskon
-        _buildChargesSection(context, state),
-        const SizedBox(height: 26),
-
-        // 5. Ringkasan Pembagian dalam bentuk Struk Kertas Bergerigi!
-        _buildScallopedSplitSummary(context, state, creatorUid),
-        const SizedBox(height: 26),
-
-        // 6. Tombol Pil Simpan Tagihan (dilindungi anti double-submit)
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton.icon(
-            onPressed: (hasTitle &&
-                    state.allItemsAssigned &&
-                    state.grandTotalIdr > 0 &&
-                    !_isSubmitting)
-                ? () async {
-                    setState(() => _isSubmitting = true);
-                    try {
-                      final saved = await _splitCubit.submitBill(
-                        groupId: widget.groupId,
-                        creatorUid: creatorUid,
-                        existingBillId: widget.editBillId,
-                      );
-                      if (saved != null && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Tagihan "${saved.title}" berhasil disimpan!',
-                            ),
-                            backgroundColor: AppTheme.primaryEmerald,
-                          ),
-                        );
-                        context.pushReplacement(
-                          '/groups/${widget.groupId}/bills/${saved.billId}',
-                        );
-                        return;
-                      }
-                    } catch (e) {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              AppAuthException.friendlyMessage(
-                                e,
-                                fallback:
-                                    'Gagal menyimpan tagihan. Periksa koneksimu lalu coba lagi ya.',
-                              ),
-                            ),
-                            backgroundColor: AppTheme.statusRejected,
-                          ),
-                        );
-                      }
-                    } finally {
-                      if (mounted) setState(() => _isSubmitting = false);
-                    }
+    final submitButton = SizedBox(
+      width: double.infinity,
+      child: ElevatedButton.icon(
+        onPressed: (hasTitle &&
+                state.allItemsAssigned &&
+                state.grandTotalIdr > 0 &&
+                !_isSubmitting)
+            ? () async {
+                setState(() => _isSubmitting = true);
+                try {
+                  final saved = await _splitCubit.submitBill(
+                    groupId: widget.groupId,
+                    creatorUid: creatorUid,
+                    existingBillId: widget.editBillId,
+                  );
+                  if (saved != null && context.mounted) {
+                    AppHaptics.medium();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          'Tagihan "${saved.title}" berhasil disimpan.',
+                        ),
+                        backgroundColor: AppTheme.primaryEmerald,
+                      ),
+                    );
+                    context.pushReplacement(
+                      '/groups/${widget.groupId}/bills/${saved.billId}',
+                    );
+                    return;
                   }
-                : null,
-            icon: _isSubmitting
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.check_circle_outline_rounded),
-            label: Text(
-              _isSubmitting
-                  ? 'Menyimpan Tagihan...'
-                  : !hasTitle
-                      ? 'Isi Nama Tempat / Acara Dulu'
-                      : state.items.isEmpty
-                          ? 'Tambahkan Menu Pesanan Terlebih Dahulu'
-                          : !state.allItemsAssigned
-                              ? 'Pilih Anggota di Setiap Item Dulu'
-                              : state.grandTotalIdr <= 0
-                                  ? 'Total Tagihan Harus Lebih dari Rp 0'
-                                  : 'Simpan & Bagikan (${state.grandTotalIdr.toRupiah()})',
-            ),
-          ),
+                } catch (e) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          AppAuthException.friendlyMessage(
+                            e,
+                            fallback:
+                                'Gagal menyimpan tagihan. Periksa koneksimu lalu coba lagi ya.',
+                          ),
+                        ),
+                        backgroundColor: AppTheme.statusRejected,
+                      ),
+                    );
+                  }
+                } finally {
+                  if (mounted) setState(() => _isSubmitting = false);
+                }
+              }
+            : null,
+        icon: _isSubmitting
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            : const Icon(Icons.check_circle_outline_rounded),
+        label: Text(
+          _isSubmitting
+              ? 'Menyimpan Tagihan...'
+              : !hasTitle
+                  ? 'Isi Nama Tempat / Acara Dulu'
+                  : state.items.isEmpty
+                      ? 'Tambahkan Item Terlebih Dahulu'
+                      : !state.allItemsAssigned
+                          ? 'Pilih Anggota di Setiap Item Dulu'
+                          : state.grandTotalIdr <= 0
+                              ? 'Total Tagihan Harus Lebih dari Rp 0'
+                              : 'Simpan & Bagikan (${state.grandTotalIdr.toRupiah()})',
         ),
-      ],
-    ),
       ),
+    );
+
+    if (isDesktop) {
+      final hPad = ResponsiveLayout.horizontalPadding(context);
+      return Padding(
+        padding: EdgeInsets.fromLTRB(hPad, 22, hPad, 0),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Kolom Kiri: Form editor utama (full width)
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 48),
+                children: [
+                  _buildOcrRibbon(context, state),
+                  const SizedBox(height: 22),
+                  _buildHeaderAndCurrencySection(context, state),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                    child: Divider(),
+                  ),
+                  _buildInteractiveItemsSection(context, state),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                    child: Divider(),
+                  ),
+                  _buildChargesSection(context, state),
+                ],
+              ),
+            ),
+            const SizedBox(width: 28),
+            // Kolom Kanan Sticky: Pratinjau Pembagian Live + Tombol Simpan
+            SizedBox(
+              width: 380,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.only(bottom: 40),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildScallopedSplitSummary(context, state, creatorUid),
+                    const SizedBox(height: 16),
+                    submitButton,
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Layout Android / Mobile asli
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 10, 18, 100),
+      children: [
+        _buildOcrRibbon(context, state),
+        const SizedBox(height: 22),
+        _buildHeaderAndCurrencySection(context, state),
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 20),
+          child: Divider(),
+        ),
+        _buildInteractiveItemsSection(context, state),
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 20),
+          child: Divider(),
+        ),
+        _buildChargesSection(context, state),
+        const SizedBox(height: 24),
+        _buildScallopedSplitSummary(context, state, creatorUid),
+        const SizedBox(height: 20),
+        submitButton,
+      ],
     );
   }
 
   Widget _buildOcrRibbon(BuildContext context, BillLoaded state) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xFF143C2E), Color(0xFF1F6B51)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(30),
-          topRight: Radius.circular(14),
-          bottomLeft: Radius.circular(14),
-          bottomRight: Radius.circular(30),
-        ),
-      ),
-      child: CustomPaint(
-        painter: const OrganicCanvasPainter(
-          blobColor: Color(0x16FAF6F0),
-          dotColor: Color(0x14FAF6F0),
-          showArcs: false,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final c = context.colors;
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  const OrganicPebbleBadge(
-                    size: 40,
-                    color: AppTheme.butterWash,
-                    child: Icon(
-                      Icons.document_scanner_rounded,
-                      size: 20,
-                      color: AppTheme.deepForest,
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: c.sageWash,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                alignment: Alignment.center,
+                child: ScannerIcon(
+                  size: 20,
+                  color: c.primary,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Pindai Struk',
+                      style: TextStyle(
+                        color: c.ink,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
                     ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Foto struk untuk mengisi item, pajak, dan kurs otomatis.',
+                      style: TextStyle(
+                        color: c.mutedInk,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (state.ocrIsolateBadge != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: c.sageWash,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 16,
+                    color: c.primary,
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 8),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Pindai Struk Otomatis',
-                          style: TextStyle(
-                            color: AppTheme.warmCream,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 15.5,
-                          ),
-                        ),
-                        Text(
-                          'Foto struk, lalu AI mengisi menu, pajak & kurs otomatis. Ada juga contoh struk untuk demo.',
-                          style: TextStyle(
-                            color: AppTheme.warmCream.withValues(alpha: 0.8),
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      state.ocrIsolateBadge!,
+                      style: TextStyle(
+                        color: c.ink,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                 ],
               ),
-              if (state.ocrIsolateBadge != null) ...[
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.check_circle_rounded,
-                        size: 16,
-                        color: Color(0xFF9AF0C7),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          state.ocrIsolateBadge!,
-                          style: const TextStyle(
-                            color: AppTheme.warmCream,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(height: 14),
-              // Satu tombol: Ambil Foto / Galeri (AI Gemini + OCR cadangan)
-              // atau Contoh Struk (Demo) — semua pilihan ada di bottom sheet.
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.warmCream,
-                  foregroundColor: AppTheme.deepForest,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
-                  ),
-                ),
-                onPressed: () => _pickImageAndRunOcr(context),
-                icon: const Icon(Icons.camera_alt_rounded, size: 17),
-                label: const Text(
-                  'Pindai Struk',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
+            ),
+          ],
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () {
+                AppHaptics.selection();
+                _pickImageAndRunOcr(context);
+              },
+              icon: const Icon(Icons.photo_camera_rounded, size: 18),
+              label: const Text('Pindai Struk'),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
 
-  /// Bottom sheet pindai struk: kamera / galeri (OCR sungguhan) atau contoh demo.
-  /// Mengembalikan [ImageSource] atau [ReceiptPresetType].
+  /// Bottom sheet pindai struk: kamera / galeri (AI/OCR) atau contoh demo.
   Future<void> _pickImageAndRunOcr(BuildContext context) async {
     final Object? choice = await showModalBottomSheet<Object>(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(22, 14, 22, 26),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 42,
-                  height: 4.5,
-                  decoration: BoxDecoration(
-                    color: AppTheme.softBorder,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Pindai Struk',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Foto struk dengan cahaya cukup, posisi lurus, dan seluruh struk '
-                'masuk bingkai. Hasil baca tetap bisa dikoreksi sebelum disimpan.',
-                style: TextStyle(fontSize: 12.5, color: AppTheme.mutedInk),
-              ),
-              const SizedBox(height: 12),
-              _scanSourceTile(
-                ctx,
-                source: ImageSource.camera,
-                icon: Icons.photo_camera_rounded,
-                title: 'Ambil Foto Struk',
-                subtitle: kIsWeb
-                    ? 'Di browser: membuka kamera/pemilih file perangkat'
-                    : 'Gunakan kamera HP',
-              ),
-              _scanSourceTile(
-                ctx,
-                source: ImageSource.gallery,
-                icon: Icons.photo_library_rounded,
-                title: 'Pilih dari Galeri',
-                subtitle: 'Gunakan foto struk yang sudah ada',
-              ),
-              const Divider(height: 24),
-              const Text(
-                'Contoh Struk (Demo)',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
-              ),
-              const SizedBox(height: 2),
-              const Text(
-                'Data contoh siap pakai, bukan hasil pindai foto.',
-                style: TextStyle(fontSize: 12, color: AppTheme.mutedInk),
-              ),
-              ...ReceiptPresetType.values.map(
-                (preset) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const OrganicPebbleBadge(
-                    size: 42,
-                    color: AppTheme.sageWash,
-                    child: Icon(
-                      Icons.receipt_long_rounded,
-                      size: 20,
-                      color: AppTheme.primaryEmerald,
+      builder: (ctx) {
+        final c = ctx.colors;
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: c.border,
+                      borderRadius: BorderRadius.circular(10),
                     ),
                   ),
-                  title: Text(
-                    preset.label,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14,
-                    ),
-                  ),
-                  subtitle: const Text(
-                    'Isi otomatis item, pajak, dan layanan',
-                    style: TextStyle(fontSize: 12),
-                  ),
-                  onTap: () => Navigator.pop(ctx, preset),
                 ),
-              ),
-            ],
+                const SizedBox(height: 16),
+                Text(
+                  'Pindai Struk',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: c.ink,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Pastikan cahaya cukup, posisi lurus, dan seluruh struk masuk bingkai. Hasil baca tetap bisa diedit sebelum disimpan.',
+                  style: TextStyle(fontSize: 12.5, color: c.mutedInk),
+                ),
+                const SizedBox(height: 12),
+                _scanSourceTile(
+                  ctx,
+                  source: ImageSource.camera,
+                  icon: Icons.photo_camera_rounded,
+                  title: 'Ambil Foto Struk',
+                  subtitle: kIsWeb
+                      ? 'Buka kamera atau pilih file di perangkat'
+                      : 'Gunakan kamera HP',
+                ),
+                _scanSourceTile(
+                  ctx,
+                  source: ImageSource.gallery,
+                  icon: Icons.photo_library_rounded,
+                  title: 'Pilih dari Galeri',
+                  subtitle: 'Gunakan foto struk yang sudah ada',
+                ),
+                const Divider(height: 24),
+                Text(
+                  'Contoh Struk (Demo)',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: c.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Data contoh siap pakai, bukan hasil pindai foto.',
+                  style: TextStyle(fontSize: 12, color: c.mutedInk),
+                ),
+                ...ReceiptPresetType.values.map(
+                  (preset) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: c.surfaceSubtle,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        Icons.receipt_long_outlined,
+                        size: 19,
+                        color: c.ink,
+                      ),
+                    ),
+                    title: Text(
+                      preset.label,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Isi otomatis item, pajak, dan layanan',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    onTap: () => Navigator.pop(ctx, preset),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
 
     if (!mounted || choice == null) return;
@@ -610,25 +632,28 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
     required String title,
     required String subtitle,
   }) {
+    final c = sheetContext.colors;
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: OrganicPebbleBadge(
-        size: 42,
-        color: AppTheme.primaryEmerald,
-        child: Icon(icon, size: 20, color: AppTheme.warmCream),
+      leading: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: c.sageWash,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(icon, size: 20, color: c.primary),
       ),
       title: Text(
         title,
-        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
       ),
       subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
       onTap: () => Navigator.pop(sheetContext, source),
     );
   }
 
-  /// Ambil foto struk lalu jalankan OCR (ML Kit di Android, Tesseract.js di Web).
-  /// `maxWidth`/`maxHeight` mengecilkan foto di sisi native sebelum masuk Dart,
-  /// sehingga pra-proses di Isolate tetap ringan.
+  /// Ambil foto struk lalu jalankan AI / OCR sesuai preferensi Pengaturan.
   Future<void> _captureAndScanReceipt(ImageSource source) async {
     try {
       final XFile? photo = await _imagePicker.pickImage(
@@ -641,7 +666,8 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
 
       final Uint8List bytes = await photo.readAsBytes();
       if (!mounted) return;
-      await _splitCubit.scanReceiptImage(bytes);
+      final allowAi = context.read<AppSettingsCubit>().state.enableAiReceiptScan;
+      await _splitCubit.scanReceiptImage(bytes, allowAi: allowAi);
     } catch (e) {
       if (!mounted) return;
       final label = source == ImageSource.camera ? 'kamera' : 'galeri';
@@ -664,16 +690,17 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
     BuildContext context,
     BillLoaded state,
   ) {
+    final c = context.colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Judul & Mata Uang',
           style: TextStyle(
-            fontWeight: FontWeight.w900,
+            fontWeight: FontWeight.w700,
             fontSize: 17,
             letterSpacing: -0.3,
-            color: AppTheme.darkSlate,
+            color: c.ink,
           ),
         ),
         const SizedBox(height: 12),
@@ -702,21 +729,18 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: selected ? AppTheme.darkSlate : AppTheme.paperWhite,
-                      borderRadius: BorderRadius.circular(24),
+                      color: selected ? c.ink : c.surface,
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: selected
-                            ? AppTheme.darkSlate
-                            : AppTheme.softBorder,
+                        color: selected ? c.ink : c.border,
                       ),
                     ),
                     child: Text(
                       code,
                       style: TextStyle(
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         fontSize: 12.5,
-                        color:
-                            selected ? AppTheme.warmCream : AppTheme.darkSlate,
+                        color: selected ? c.canvas : c.ink,
                       ),
                     ),
                   ),
@@ -730,14 +754,17 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: AppTheme.skyWash,
-              borderRadius: BorderRadius.circular(18),
+              color: c.skyWash,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: c.border),
             ),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.currency_exchange_rounded,
-                  color: Color(0xFF1F638C),
+                  color: context.isDark
+                      ? const Color(0xFF7CC4F8)
+                      : const Color(0xFF1F638C),
                   size: 20,
                 ),
                 const SizedBox(width: 10),
@@ -747,17 +774,17 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                     children: [
                       Text(
                         '1 ${state.currencyCode} = ${state.exchangeRate.toRupiah()} (${state.rateDate.toIndoDate()})',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
                           fontSize: 13,
-                          color: Color(0xFF154969),
+                          color: c.ink,
                         ),
                       ),
                       Text(
                         state.rateSourceInfo,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11.5,
-                          color: Color(0xFF1F638C),
+                          color: c.mutedInk,
                         ),
                       ),
                     ],
@@ -765,7 +792,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                 ),
                 TextButton(
                   onPressed: () => _showManualRateDialog(context, state),
-                  child: const Text('Ubah'),
+                  child: const Text('Edit'),
                 ),
               ],
             ),
@@ -779,261 +806,203 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Siapa Pesan Apa?',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w900,
-                      fontSize: 17,
-                      letterSpacing: -0.3,
-                      color: AppTheme.darkSlate,
-                    ),
-                  ),
-                  Text(
-                    'Ketuk nama teman pada tiap menu pesanan.',
-                    style: TextStyle(fontSize: 12.5, color: AppTheme.mutedInk),
-                  ),
-                ],
-              ),
+        SectionHeader(
+          title: 'Siapa Pesan Apa?',
+          subtitle: 'Ketuk nama teman pada tiap item.',
+          trailing: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 38),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
             ),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                backgroundColor: AppTheme.paperWhite,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 9,
-                ),
-              ),
-              onPressed: () => _showAddOrEditItemDialog(context, state),
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Menu Baru'),
-            ),
-          ],
+            onPressed: () {
+              AppHaptics.selection();
+              _showAddOrEditItemDialog(context, state);
+            },
+            icon: const Icon(Icons.add_rounded, size: 17),
+            label: const Text('Tambah Item'),
+          ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         if (state.items.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-            decoration: BoxDecoration(
-              color: AppTheme.paperWhite,
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(24),
-                topRight: Radius.circular(14),
-                bottomLeft: Radius.circular(14),
-                bottomRight: Radius.circular(24),
+          AppSurfaceCard(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+            child: EmptyStateView(
+              icon: Icons.receipt_long_outlined,
+              title: 'Belum ada item',
+              subtitle:
+                  'Tambahkan item manual atau ketuk "Pindai Struk" di atas untuk mengisi otomatis.',
+              action: ElevatedButton.icon(
+                onPressed: () => _showAddOrEditItemDialog(context, state),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('Tambah Item Pertama'),
               ),
-              border: Border.all(color: AppTheme.softBorder),
-            ),
-            child: Column(
-              children: [
-                const OrganicPebbleBadge(
-                  size: 56,
-                  color: AppTheme.warmSand,
-                  child: Icon(
-                    Icons.restaurant_menu_rounded,
-                    size: 26,
-                    color: AppTheme.mutedInk,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                const Text(
-                  'Belum ada menu pesanan',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14.5,
-                    color: AppTheme.darkSlate,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Tambahkan menu manual atau ketuk "Pindai Struk" di atas untuk mengisi otomatis.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12.5, color: AppTheme.mutedInk),
-                ),
-                const SizedBox(height: 12),
-                ElevatedButton.icon(
-                  onPressed: () => _showAddOrEditItemDialog(context, state),
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('Tambah Menu Pertama'),
-                ),
-              ],
             ),
           )
         else
           ...List.generate(state.items.length, (idx) {
-          final item = state.items[idx];
-          final itemIdr = item.totalIdr(state.exchangeRate);
-          final perPersonIdr = item.assignedMemberUids.isEmpty
-              ? 0.0
-              : itemIdr / item.assignedMemberUids.length;
-          final allSelected =
-              item.assignedMemberUids.length == state.groupMembers.length;
-          final isUnassigned = item.assignedMemberUids.isEmpty;
+            final item = state.items[idx];
+            final itemIdr = item.totalIdr(state.exchangeRate);
+            final perPersonIdr = item.assignedMemberUids.isEmpty
+                ? 0.0
+                : itemIdr / item.assignedMemberUids.length;
+            final allSelected =
+                item.assignedMemberUids.length == state.groupMembers.length;
+            final isUnassigned = item.assignedMemberUids.isEmpty;
 
-          return Container(
-            margin: const EdgeInsets.only(bottom: 14),
-            padding: const EdgeInsets.all(15),
-            decoration: BoxDecoration(
-              color: isUnassigned ? AppTheme.apricotWash : AppTheme.paperWhite,
-              borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(idx.isEven ? 24 : 14),
-                topRight: Radius.circular(idx.isEven ? 14 : 24),
-                bottomLeft: Radius.circular(idx.isEven ? 14 : 24),
-                bottomRight: Radius.circular(idx.isEven ? 24 : 14),
-              ),
-              border: Border.all(
-                color: isUnassigned
-                    ? AppTheme.statusRejected.withValues(alpha: 0.6)
-                    : AppTheme.softBorder,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+            final c = context.colors;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: AppSurfaceCard(
+                padding: const EdgeInsets.all(14),
+                color: isUnassigned ? c.apricotWash : c.surface,
+                borderColor: isUnassigned
+                    ? c.statusRejected.withValues(alpha: 0.5)
+                    : c.border,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${item.qty}x ${item.name}',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 15,
-                              color: AppTheme.darkSlate,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${item.qty}× ${item.name}',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14.5,
+                                  color: c.ink,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                state.currencyCode == 'IDR'
+                                    ? '@ ${item.unitPriceOrigin.toRupiah()} = ${itemIdr.toRupiah()}'
+                                    : '${item.totalOrigin.toCurrency(state.currencyCode)} → ${itemIdr.toRupiah()}',
+                                style: AppTypography.money(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: c.mutedInk,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (!allSelected)
+                          TextButton(
+                            onPressed: () {
+                              AppHaptics.selection();
+                              _splitCubit.selectAllMembersForItem(item.id);
+                            },
+                            child: const Text(
+                              'Semua',
+                              style: TextStyle(fontSize: 12),
                             ),
                           ),
-                          Text(
-                            state.currencyCode == 'IDR'
-                                ? '@ ${item.unitPriceOrigin.toRupiah()} = ${itemIdr.toRupiah()}'
-                                : '${item.totalOrigin.toCurrency(state.currencyCode)} → ${itemIdr.toRupiah()}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppTheme.mutedInk,
-                            ),
+                        IconButton(
+                          tooltip: 'Edit Item',
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          onPressed: () => _showAddOrEditItemDialog(
+                            context,
+                            state,
+                            existingItem: item,
                           ),
-                        ],
-                      ),
+                        ),
+                        IconButton(
+                          tooltip: 'Hapus Item',
+                          icon: Icon(
+                            Icons.delete_outline_rounded,
+                            size: 18,
+                            color: c.statusRejected,
+                          ),
+                          onPressed: () {
+                            AppHaptics.light();
+                            _splitCubit.removeDraftItem(item.id);
+                          },
+                        ),
+                      ],
                     ),
-                    if (!allSelected)
-                      TextButton(
-                        onPressed: () =>
-                            _splitCubit.selectAllMembersForItem(item.id),
-                        child: const Text(
-                          'Semua',
-                          style: TextStyle(fontSize: 12),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: state.groupMembers.map((member) {
+                        final isChecked =
+                            item.assignedMemberUids.contains(member.uid);
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () {
+                            AppHaptics.selection();
+                            _splitCubit.toggleMemberOnItem(
+                              itemId: item.id,
+                              memberUid: member.uid,
+                            );
+                          },
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isChecked ? c.sageWash : c.canvas,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: isChecked ? c.primary : c.border,
+                                width: isChecked ? 1.2 : 1,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  isChecked
+                                      ? Icons.check_rounded
+                                      : Icons.add_rounded,
+                                  size: 13,
+                                  color: isChecked ? c.primary : c.mutedInk,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  '${member.fullName.split(' ').first} · ${isChecked ? perPersonIdr.toRupiah() : "Rp 0"}',
+                                  style: AppTypography.money(
+                                    fontSize: 11.5,
+                                    fontWeight: isChecked
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                    color: isChecked ? c.primary : c.mutedInk,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    if (isUnassigned)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Pilih minimal 1 orang untuk item ini.',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: c.statusRejected,
+                          ),
                         ),
                       ),
-                    IconButton(
-                      tooltip: 'Edit Item',
-                      icon: const Icon(Icons.edit_outlined, size: 18),
-                      onPressed: () => _showAddOrEditItemDialog(
-                        context,
-                        state,
-                        existingItem: item,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Hapus Item',
-                      icon: const Icon(
-                        Icons.delete_outline_rounded,
-                        size: 18,
-                        color: AppTheme.statusRejected,
-                      ),
-                      onPressed: () => _splitCubit.removeDraftItem(item.id),
-                    ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 7,
-                  runSpacing: 7,
-                  children: state.groupMembers.map((member) {
-                    final isChecked =
-                        item.assignedMemberUids.contains(member.uid);
-                    final pal = PatunginPalette.forKey(member.uid);
-                    return GestureDetector(
-                      onTap: () => _splitCubit.toggleMemberOnItem(
-                        itemId: item.id,
-                        memberUid: member.uid,
-                      ),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isChecked ? pal.bg : AppTheme.warmCream,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: isChecked ? pal.fg : AppTheme.softBorder,
-                            width: isChecked ? 1.4 : 1,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            CircleAvatar(
-                              radius: 9,
-                              backgroundColor:
-                                  isChecked ? pal.fg : AppTheme.softBorder,
-                              child: Icon(
-                                isChecked
-                                    ? Icons.check_rounded
-                                    : Icons.add_rounded,
-                                size: 11,
-                                color: isChecked
-                                    ? Colors.white
-                                    : AppTheme.mutedInk,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              '${member.fullName.split(' ').first} · ${isChecked ? perPersonIdr.toRupiah() : "Rp 0"}',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: isChecked
-                                    ? FontWeight.w800
-                                    : FontWeight.w500,
-                                color: isChecked ? pal.fg : AppTheme.mutedInk,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-                if (isUnassigned)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 8),
-                    child: Text(
-                      'Pilih minimal 1 orang untuk menu ini.',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.statusRejected,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          );
-        }),
+              ),
+            );
+          }),
       ],
     );
   }
 
   Widget _buildChargesSection(BuildContext context, BillLoaded state) {
+    final c = context.colors;
     final suffix = state.currencyCode;
     final subtotalOrigin = state.items.fold<double>(
       0.0,
@@ -1045,17 +1014,17 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
       children: [
         Text(
           'Pajak, Layanan & Diskon ($suffix)',
-          style: const TextStyle(
-            fontWeight: FontWeight.w900,
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
             fontSize: 17,
             letterSpacing: -0.3,
-            color: AppTheme.darkSlate,
+            color: c.ink,
           ),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Otomatis dibagi proporsional mengikuti porsi pesanan tiap orang.',
-          style: TextStyle(fontSize: 12.5, color: AppTheme.mutedInk),
+          style: TextStyle(fontSize: 12.5, color: c.mutedInk),
         ),
         const SizedBox(height: 12),
         Wrap(
@@ -1063,11 +1032,15 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
           runSpacing: 8,
           children: [
             ActionChip(
-              shape: const StadiumBorder(),
-              backgroundColor: AppTheme.paperWhite,
-              label: const Text(
+              backgroundColor: c.surface,
+              side: BorderSide(color: c.border),
+              label: Text(
                 'PB1 10%',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: c.ink,
+                ),
               ),
               onPressed: () {
                 final val = state.currencyCode == 'IDR'
@@ -1080,11 +1053,15 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
               },
             ),
             ActionChip(
-              shape: const StadiumBorder(),
-              backgroundColor: AppTheme.paperWhite,
-              label: const Text(
+              backgroundColor: c.surface,
+              side: BorderSide(color: c.border),
+              label: Text(
                 'Layanan 5%',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: c.ink,
+                ),
               ),
               onPressed: () {
                 final val = state.currencyCode == 'IDR'
@@ -1097,11 +1074,15 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
               },
             ),
             ActionChip(
-              shape: const StadiumBorder(),
-              backgroundColor: AppTheme.warmSand,
-              label: const Text(
+              backgroundColor: c.surfaceSubtle,
+              side: BorderSide(color: c.border),
+              label: Text(
                 'Nolkan',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: c.mutedInk,
+                ),
               ),
               onPressed: () {
                 _taxCtrl.text = '0';
@@ -1162,51 +1143,50 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
     );
   }
 
-  /// Ringkasan pembagian bergaya struk fisik bergerigi (scalloped paper receipt)
+  /// Ringkasan pembagian bergaya editorial bersih
   Widget _buildScallopedSplitSummary(
     BuildContext context,
     BillLoaded state,
     String creatorUid,
   ) {
-    return ScallopedReceiptSurface(
-      topEdge: true,
-      bottomEdge: true,
-      padding: const EdgeInsets.fromLTRB(20, 22, 20, 24),
+    final c = context.colors;
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Pratinjau Pembagian',
                   style: TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 16,
-                    color: AppTheme.darkSlate,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15.5,
+                    color: c.ink,
                   ),
                 ),
               ),
               if (state.allItemsAssigned && state.grandTotalIdr > 0)
-                const InkStampBadge(
-                  text: 'Selisih Rp 0',
-                  color: AppTheme.primaryEmerald,
-                  angleRadians: -0.05,
+                StatusTag(
+                  label: 'Selisih Rp 0',
+                  backgroundColor: c.sageWash,
+                  foregroundColor: c.statusPaid,
                 )
               else
-                const InkStampBadge(
-                  text: 'Belum Lengkap',
-                  color: AppTheme.honeyAmber,
-                  angleRadians: -0.05,
+                StatusTag(
+                  label: 'Belum Lengkap',
+                  backgroundColor: c.butterWash,
+                  foregroundColor: c.honeyAmber,
                 ),
             ],
           ),
-          const SizedBox(height: 14),
-          const DashedDivider(),
-          const SizedBox(height: 12),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 14),
+            child: DashedDivider(),
+          ),
           ...state.computedSplits.map((split) {
             final isCreator = split.user.uid == creatorUid;
-            final pal = PatunginPalette.forKey(split.user.uid);
             return Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Row(
@@ -1216,8 +1196,6 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                     initials: split.user.initials,
                     photoUrl: split.user.photoUrl,
                     radius: 16,
-                    backgroundColor: pal.bg,
-                    foregroundColor: pal.fg,
                     fontSize: 11,
                   ),
                   const SizedBox(width: 10),
@@ -1226,18 +1204,18 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${split.user.fullName}${isCreator ? " (Yang Bayar Dulu)" : ""}',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
+                          '${split.user.fullName}${isCreator ? " · Yang Bayar Dulu" : ""}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
                             fontSize: 13.5,
-                            color: AppTheme.darkSlate,
+                            color: c.ink,
                           ),
                         ),
                         Text(
                           _formatSplitBreakdown(split),
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppTheme.mutedInk,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: c.mutedInk,
                           ),
                         ),
                       ],
@@ -1246,10 +1224,9 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                   const SizedBox(width: 8),
                   Text(
                     split.totalDueIdr.toRupiah(),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w900,
+                    style: AppTypography.money(
                       fontSize: 14.5,
-                      color: AppTheme.primaryEmerald,
+                      color: c.primary,
                     ),
                   ),
                 ],
@@ -1261,22 +1238,19 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'TOTAL KESELURUHAN',
+              Text(
+                'Total Tagihan',
                 style: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12.5,
-                  letterSpacing: 0.7,
-                  color: AppTheme.mutedInk,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                  color: c.ink,
                 ),
               ),
               Text(
                 state.grandTotalIdr.toRupiah(),
-                style: const TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 20,
-                  letterSpacing: -0.5,
-                  color: AppTheme.primaryEmerald,
+                style: AppTypography.money(
+                  fontSize: 19,
+                  color: c.ink,
                 ),
               ),
             ],
@@ -1287,7 +1261,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
   }
 
   String _formatSplitBreakdown(ComputedParticipantSplit split) {
-    final parts = <String>['Menu ${split.itemsSubtotalIdr.toRupiah()}'];
+    final parts = <String>['Item ${split.itemsSubtotalIdr.toRupiah()}'];
     if (split.taxShareIdr > 0) {
       parts.add('+Pajak ${split.taxShareIdr.toRupiah()}');
     }
@@ -1367,7 +1341,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(existingItem == null ? 'Tambah Menu Pesanan' : 'Edit Menu'),
+        title: Text(existingItem == null ? 'Tambah Item' : 'Edit Item'),
         content: Form(
           key: formKey,
           child: Column(
@@ -1376,10 +1350,10 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
               TextFormField(
                 controller: nameCtrl,
                 textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(labelText: 'Nama Menu'),
+                decoration: const InputDecoration(labelText: 'Nama Item'),
                 validator: (v) {
                   if (v == null || v.trim().isEmpty) {
-                    return 'Nama menu wajib diisi.';
+                    return 'Nama item wajib diisi.';
                   }
                   return null;
                 },
@@ -1388,11 +1362,11 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
               TextFormField(
                 controller: qtyCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Jumlah Porsi'),
+                decoration: const InputDecoration(labelText: 'Jumlah'),
                 validator: (v) {
                   final parsed = int.tryParse((v ?? '').trim());
                   if (parsed == null || parsed <= 0) {
-                    return 'Jumlah minimal 1 porsi.';
+                    return 'Jumlah minimal 1.';
                   }
                   return null;
                 },

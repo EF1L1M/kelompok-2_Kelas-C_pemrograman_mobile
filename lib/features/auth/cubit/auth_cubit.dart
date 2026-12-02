@@ -52,6 +52,8 @@ class AuthCubit extends Cubit<AuthState> with ChangeNotifier {
     return _authRepository.currentUser;
   }
 
+  bool get hasPasswordProvider => _authRepository.hasPasswordProvider;
+
   void _emitFromSessionSnapshot(AuthSessionSnapshot snapshot) {
     switch (snapshot) {
       case AuthSessionVerified(:final user):

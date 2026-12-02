@@ -63,6 +63,17 @@ class AuthRepository {
   bool get hasSeenOnboarding => _hasSeenOnboarding;
   bool get isUsingEmulator => FirebaseAppConfig.useEmulator;
 
+  /// Bernilai `true` jika akun saat ini memiliki metode masuk Email & Kata Sandi.
+  bool get hasPasswordProvider {
+    try {
+      final providers = _auth.currentUser?.providerData ?? const [];
+      if (providers.isEmpty) return true;
+      return providers.any((p) => p.providerId == 'password');
+    } catch (_) {
+      return true;
+    }
+  }
+
   /// Muat status onboarding dari penyimpanan lokal perangkat
   Future<void> loadPreferences() async {
     try {

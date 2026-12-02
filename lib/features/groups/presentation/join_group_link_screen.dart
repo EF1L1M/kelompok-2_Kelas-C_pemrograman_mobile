@@ -2,15 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/patungin_patterns.dart';
+import '../../../core/widgets/app_components.dart';
 import '../cubit/group_cubit.dart';
-
-// ============================================================================
-// JOIN GROUP DEEP LINK SCREEN (/join/:inviteCode)
-// Memungkinkan teman langsung bergabung ke grup lewat tautan seperti:
-//   https://bagitigakan.web.app/join/BALI26
-// tanpa harus menyalin-tempel kode 6 huruf secara manual.
-// ============================================================================
 
 class JoinGroupLinkScreen extends StatefulWidget {
   final String inviteCode;
@@ -49,87 +42,78 @@ class _JoinGroupLinkScreenState extends State<JoinGroupLinkScreen> {
     } else {
       setState(() {
         _errorMessage = cubit.state.feedbackMessage ??
-            'Kode undangan "$code" tidak ditemukan. Cek lagi tautan dari temanmu ya.';
+            'Kode undangan "$code" tidak ditemukan. Periksa kembali tautan dari temanmu.';
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Scaffold(
-      backgroundColor: AppTheme.warmCream,
+      backgroundColor: c.canvas,
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
+          constraints: const BoxConstraints(maxWidth: 400),
           child: Padding(
-            padding: const EdgeInsets.all(28),
+            padding: const EdgeInsets.all(24),
             child: _errorMessage == null
-                ? Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const OrganicPebbleBadge(
-                        size: 82,
-                        color: AppTheme.sageWash,
-                        child: SizedBox(
-                          width: 30,
-                          height: 30,
-                          child: CircularProgressIndicator(strokeWidth: 2.8),
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      Text(
-                        'Bergabung ke grup (${widget.inviteCode.toUpperCase()})...',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.darkSlate,
-                        ),
-                      ),
-                    ],
-                  )
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Center(
-                        child: OrganicPebbleBadge(
-                          size: 80,
-                          color: AppTheme.apricotWash,
-                          child: Icon(
-                            Icons.confirmation_num_outlined,
-                            size: 36,
-                            color: AppTheme.statusRejected,
+                ? AppSurfaceCard(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.4,
+                            color: c.primary,
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                      const Text(
-                        'Gagal Gabung Grup',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w900,
-                          color: AppTheme.darkSlate,
+                        const SizedBox(height: 16),
+                        Text(
+                          'Bergabung ke grup (${widget.inviteCode.toUpperCase()})...',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: c.ink,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        _errorMessage!,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          color: AppTheme.mutedInk,
-                          height: 1.5,
+                      ],
+                    ),
+                  )
+                : AppSurfaceCard(
+                    padding: const EdgeInsets.all(22),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Gagal Gabung Grup',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: c.ink,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 22),
-                      ElevatedButton.icon(
-                        onPressed: () => context.go('/home'),
-                        icon: const Icon(Icons.home_rounded),
-                        label: const Text('Kembali ke Beranda'),
-                      ),
-                    ],
+                        const SizedBox(height: 6),
+                        Text(
+                          _errorMessage!,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: c.mutedInk,
+                            height: 1.5,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        ElevatedButton(
+                          onPressed: () => context.go('/home'),
+                          child: const Text('Kembali ke Beranda'),
+                        ),
+                      ],
+                    ),
                   ),
           ),
         ),

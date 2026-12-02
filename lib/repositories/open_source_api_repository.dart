@@ -70,7 +70,7 @@ class OpenSourceApiRepository {
           quoteCurrency: 'IDR',
           rateToIdr: 1.0,
           rateDate: DateTime.now(),
-          sourceEndpoint: 'Mata Uang Lokal (IDR = 1.0)',
+          sourceEndpoint: 'Rupiah (tanpa konversi)',
         ),
       );
     }
@@ -118,7 +118,7 @@ class OpenSourceApiRepository {
               quoteCurrency: 'IDR',
               rateToIdr: parsedRate,
               rateDate: parsedDate,
-              sourceEndpoint: 'Kurs Pasar Terkini (Live)',
+              sourceEndpoint: 'Kurs hari ini',
             ),
             executionTimeMs: sw.elapsedMilliseconds,
           );
@@ -137,7 +137,7 @@ class OpenSourceApiRepository {
         quoteCurrency: 'IDR',
         rateToIdr: fallbackRate,
         rateDate: DateTime.now(),
-        sourceEndpoint: 'Kurs Referensi Tersimpan (Dikunci pada Tagihan)',
+        sourceEndpoint: 'Kurs cadangan (offline)',
       ),
       isFromFallbackCache: true,
       executionTimeMs: sw.elapsedMilliseconds,
@@ -150,16 +150,17 @@ class OpenSourceApiRepository {
   /// 3. Bila AI gagal/tidak aktif: OCR on-device ML Kit (Android) / Tesseract.js
   ///    (Web), lalu parsing teks di `Isolate.run`.
   Future<ApiResponse<ParsedReceiptDraft>> scanReceiptImage(
-    Uint8List imageBytes,
-  ) async {
+    Uint8List imageBytes, {
+    bool allowAi = true,
+  }) async {
     final Stopwatch sw = Stopwatch()..start();
     try {
       final Uint8List preparedBytes =
           await IsolateWorkers.compressReceiptImageInIsolate(imageBytes);
 
-      // Langkah 2: AI Gemini
+      // Langkah 2: AI Gemini (opsional — menghormati preferensi Pengaturan)
       String aiFallbackNote = '';
-      if (AiReceiptReader.enabled) {
+      if (allowAi && AiReceiptReader.enabled) {
         try {
           final payload = await _aiReader.read(preparedBytes);
           final ParsedReceiptDraft aiDraft =

@@ -370,7 +370,7 @@ class GroupRepository {
         throw const AppAuthException(
           code: 'permission-denied',
           message:
-              'Akses ditolak: Hanya Group Admin yang dapat mengubah info grup.',
+              'Akses ditolak: Hanya Admin Grup yang dapat mengubah info grup.',
         );
       }
 
@@ -400,7 +400,7 @@ class GroupRepository {
         throw const AppAuthException(
           code: 'permission-denied',
           message:
-              'Akses ditolak: Hanya Group Admin yang dapat mengeluarkan anggota.',
+              'Akses ditolak: Hanya Admin Grup yang dapat mengeluarkan anggota.',
         );
       }
       if (requesterUid == targetUserUid) {
@@ -554,7 +554,7 @@ class GroupRepository {
         throw const AppAuthException(
           code: 'permission-denied',
           message:
-              'Akses ditolak: Hanya Group Admin yang dapat menghapus grup.',
+              'Akses ditolak: Hanya Admin Grup yang dapat menghapus grup.',
         );
       }
 

@@ -88,7 +88,7 @@ class BillSplitCubit extends Cubit<BillState> {
       currencyCode: 'IDR',
       exchangeRate: 1.0,
       rateDate: DateTime.now(),
-      rateSourceInfo: 'Mata Uang Lokal (IDR = 1.0)',
+      rateSourceInfo: 'Rupiah (tanpa konversi)',
       items: const [],
       taxOrigin: 0,
       serviceOrigin: 0,
@@ -97,13 +97,25 @@ class BillSplitCubit extends Cubit<BillState> {
     );
   }
 
-  /// Pindai Foto Struk Nyata (kamera / galeri) -> OCR on-device (UFD-3a, FR-03)
-  Future<void> scanReceiptImage(Uint8List imageBytes) async {
+  /// Pindai Foto Struk Nyata (kamera / galeri) -> AI Gemini / OCR on-device
+  Future<void> scanReceiptImage(
+    Uint8List imageBytes, {
+    bool allowAi = true,
+  }) async {
     final currentLoaded = state is BillLoaded ? state as BillLoaded : null;
     if (currentLoaded == null) return;
 
-    emit(const BillLoading('Membaca teks struk dengan OCR...'));
-    final result = await _apiRepository.scanReceiptImage(imageBytes);
+    emit(
+      BillLoading(
+        allowAi
+            ? 'Membaca teks struk dengan AI / OCR...'
+            : 'Membaca teks struk secara lokal (OCR)...',
+      ),
+    );
+    final result = await _apiRepository.scanReceiptImage(
+      imageBytes,
+      allowAi: allowAi,
+    );
     await _applyParsedReceipt(result, currentLoaded, isDemo: false);
   }
 
@@ -182,7 +194,7 @@ class BillSplitCubit extends Cubit<BillState> {
         // Jika mata uang hasil deteksi OCR != IDR, langsung ambil kurs dari Frankfurter API v2!
         double rate = 1.0;
         DateTime rateDate = DateTime.now();
-        String rateSource = 'Mata Uang Lokal (IDR)';
+        String rateSource = 'Rupiah (tanpa konversi)';
 
         if (data.detectedCurrency != 'IDR') {
           emit(
@@ -289,7 +301,7 @@ class BillSplitCubit extends Cubit<BillState> {
       currencyCode: current.currencyCode,
       exchangeRate: customRate,
       rateDate: DateTime.now(),
-      rateSourceInfo: 'Input Kurs Manual (Terkunci pada Tagihan)',
+      rateSourceInfo: 'Kurs manual',
       items: current.items,
       taxOrigin: current.taxOrigin,
       serviceOrigin: current.serviceOrigin,
