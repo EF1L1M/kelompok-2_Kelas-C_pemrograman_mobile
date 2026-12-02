@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import '../core/network/api_response.dart';
@@ -221,10 +222,16 @@ class OpenSourceApiRepository {
       );
     } on FormatException catch (e) {
       return ApiFailure(errorMessage: e.message);
-    } catch (_) {
+    } on TimeoutException {
       return const ApiFailure(
         errorMessage:
-            'Gagal memindai struk. Pastikan foto jelas lalu coba lagi, atau isi item secara manual.',
+            'Pemindaian struk melebihi batas waktu. Periksa koneksi internetmu atau coba foto ulang lebih dekat.',
+      );
+    } catch (e, st) {
+      debugPrint('scanReceiptImage error: $e\n$st');
+      return const ApiFailure(
+        errorMessage:
+            'Gagal memindai struk. Pastikan foto jelas (JPG/PNG) dan koneksi aktif, lalu coba lagi atau isi item manual.',
       );
     }
   }
