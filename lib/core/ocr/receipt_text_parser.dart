@@ -285,8 +285,9 @@ class ReceiptTextParser {
       return false;
     }
     // Angka mentah tanpa pemisah ribuan & tanpa "Rp" (mis. kode pos 90245,
-    // nomor antrean 4123) hampir tidak pernah berupa harga Rupiah non-kelipatan 50.
-    if (!hasSeparator && !hasRpMarker && (amount % 50 != 0)) {
+    // nomor antrean 4123) hampir tidak pernah berupa harga Rupiah non-kelipatan 10.
+    // Kelipatan 10 tetap meloloskan harga retail seperti 14990 / 4290 bila titik hilang.
+    if (!hasSeparator && !hasRpMarker && (amount % 10 != 0)) {
       return false;
     }
     return true;

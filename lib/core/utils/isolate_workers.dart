@@ -93,9 +93,15 @@ class IsolateWorkers {
   static Uint8List _prepareReceiptImageSync(Uint8List rawBytes) {
     final img.Image? decoded = img.decodeImage(rawBytes);
     if (decoded == null) {
-      throw const FormatException(
-        'Format gambar tidak dikenali. Gunakan foto JPG atau PNG.',
-      );
+      // Format modern seperti HEIC/HEIF/AVIF kadang tidak dikenali decoder
+      // pure-Dart, tetapi masih bisa dibaca langsung oleh Gemini AI / ML Kit
+      // native Android. Kembalikan byte asli bila tidak kosong.
+      if (rawBytes.isEmpty) {
+        throw const FormatException(
+          'File gambar kosong. Coba ambil ulang atau pilih foto struk lain.',
+        );
+      }
+      return rawBytes;
     }
 
     // Terapkan orientasi EXIF agar foto dari kamera tidak terbaca miring.
@@ -118,10 +124,8 @@ class IsolateWorkers {
             );
     }
 
-    // Grayscale + peningkatan kontras ringan agar tulisan tipis kertas thermal
-    // lebih tajam terbaca oleh AI maupun OCR on-device.
-    image = img.grayscale(image);
-    image = img.contrast(image, contrast: 118);
+    // Pertahankan warna asli tanpa clipping kontras agresif agar tulisan tipis
+    // kertas thermal tidak hilang jadi putih polos saat dibaca AI maupun OCR.
     return img.encodeJpg(image, quality: 88);
   }
 

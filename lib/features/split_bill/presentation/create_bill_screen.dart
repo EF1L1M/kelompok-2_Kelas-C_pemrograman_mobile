@@ -1,6 +1,8 @@
 import 'dart:typed_data';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugPrint, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -38,6 +40,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
   final TextEditingController _serviceCtrl = TextEditingController();
   final TextEditingController _discountCtrl = TextEditingController();
   bool _isSubmitting = false;
+  bool _isPickingImage = false;
   String? _initError;
   String? _lastSyncedCurrency;
   String? _lastSyncedOcrBadge;
@@ -106,6 +109,8 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
         if (defaultCurrency != 'IDR') {
           await _splitCubit.changeCurrencyAndFetchRate(defaultCurrency);
         }
+        // Pulihkan foto jika Android sempat menutup Activity saat kamera terbuka
+        await _recoverLostAndroidImage();
       }
     } catch (e) {
       if (!mounted) return;
@@ -494,15 +499,55 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
             ),
           ],
           const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () {
-                AppHaptics.selection();
-                _pickImageAndRunOcr(context);
-              },
-              icon: const Icon(Icons.photo_camera_rounded, size: 18),
-              label: const Text('Pindai Struk'),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: _isPickingImage
+                      ? null
+                      : () {
+                          AppHaptics.selection();
+                          _captureAndScanReceipt(ImageSource.camera);
+                        },
+                  icon: const Icon(Icons.photo_camera_rounded, size: 18),
+                  label: const Text(kIsWeb ? 'Kamera / Foto' : 'Ambil Foto'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _isPickingImage
+                      ? null
+                      : () {
+                          AppHaptics.selection();
+                          _captureAndScanReceipt(ImageSource.gallery);
+                        },
+                  icon: const Icon(Icons.photo_library_rounded, size: 18),
+                  label: const Text('Dari Galeri'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: _isPickingImage
+                  ? null
+                  : () {
+                      AppHaptics.selection();
+                      _showDemoReceiptsSheet(context);
+                    },
+              icon: const Icon(Icons.receipt_long_outlined, size: 15),
+              label: const Text(
+                'Coba Contoh Struk (Demo)',
+                style: TextStyle(fontSize: 12.5),
+              ),
             ),
           ),
         ],
@@ -510,9 +555,11 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
     );
   }
 
-  /// Bottom sheet pindai struk: kamera / galeri (AI/OCR) atau contoh demo.
-  Future<void> _pickImageAndRunOcr(BuildContext context) async {
-    final Object? choice = await showModalBottomSheet<Object>(
+  /// Bottom sheet khusus contoh struk (demo) tanpa menghalangi gestur klik
+  /// kamera/galeri di browser Web.
+  Future<void> _showDemoReceiptsSheet(BuildContext context) async {
+    final ReceiptPresetType? preset =
+        await showModalBottomSheet<ReceiptPresetType>(
       context: context,
       isScrollControlled: true,
       builder: (ctx) {
@@ -536,7 +583,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Pindai Struk',
+                  'Contoh Struk (Demo)',
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
@@ -545,40 +592,10 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Pastikan cahaya cukup, posisi lurus, dan seluruh struk masuk bingkai. Hasil baca tetap bisa diedit sebelum disimpan.',
+                  'Data contoh siap pakai untuk mencoba pembagian tanpa struk fisik.',
                   style: TextStyle(fontSize: 12.5, color: c.mutedInk),
                 ),
-                const SizedBox(height: 12),
-                _scanSourceTile(
-                  ctx,
-                  source: ImageSource.camera,
-                  icon: Icons.photo_camera_rounded,
-                  title: 'Ambil Foto Struk',
-                  subtitle: kIsWeb
-                      ? 'Buka kamera atau pilih file di perangkat'
-                      : 'Gunakan kamera HP',
-                ),
-                _scanSourceTile(
-                  ctx,
-                  source: ImageSource.gallery,
-                  icon: Icons.photo_library_rounded,
-                  title: 'Pilih dari Galeri',
-                  subtitle: 'Gunakan foto struk yang sudah ada',
-                ),
-                const Divider(height: 24),
-                Text(
-                  'Contoh Struk (Demo)',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: c.ink,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Data contoh siap pakai, bukan hasil pindai foto.',
-                  style: TextStyle(fontSize: 12, color: c.mutedInk),
-                ),
+                const SizedBox(height: 10),
                 ...ReceiptPresetType.values.map(
                   (preset) => ListTile(
                     contentPadding: EdgeInsets.zero,
@@ -616,45 +633,34 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
       },
     );
 
-    if (!mounted || choice == null) return;
-    switch (choice) {
-      case ImageSource source:
-        await _captureAndScanReceipt(source);
-      case ReceiptPresetType preset:
-        await _splitCubit.loadDemoReceipt(preset);
+    if (!mounted || preset == null) return;
+    await _splitCubit.loadDemoReceipt(preset);
+  }
+
+  /// Memulihkan foto yang sempat tertunda bila OS Android menutup Activity
+  /// aplikasi saat kamera/galeri dibuka pada perangkat ber-RAM terbatas.
+  Future<void> _recoverLostAndroidImage() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final LostDataResponse response = await _imagePicker.retrieveLostData();
+      if (response.isEmpty || !mounted) return;
+      final XFile? file = response.file;
+      if (file == null) return;
+      final Uint8List bytes = await file.readAsBytes();
+      if (!mounted || bytes.isEmpty) return;
+      final allowAi =
+          context.read<AppSettingsCubit>().state.enableAiReceiptScan;
+      await _splitCubit.scanReceiptImage(bytes, allowAi: allowAi);
+    } catch (e) {
+      debugPrint('retrieveLostData error: $e');
     }
   }
 
-  Widget _scanSourceTile(
-    BuildContext sheetContext, {
-    required ImageSource source,
-    required IconData icon,
-    required String title,
-    required String subtitle,
-  }) {
-    final c = sheetContext.colors;
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: c.sageWash,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(icon, size: 20, color: c.primary),
-      ),
-      title: Text(
-        title,
-        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-      ),
-      subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
-      onTap: () => Navigator.pop(sheetContext, source),
-    );
-  }
-
-  /// Ambil foto struk lalu jalankan AI / OCR sesuai preferensi Pengaturan.
+  /// Ambil foto struk langsung dari klik pengguna (tanpa delay modal animasi),
+  /// lalu jalankan AI / OCR sesuai preferensi Pengaturan.
   Future<void> _captureAndScanReceipt(ImageSource source) async {
+    if (_isPickingImage) return;
+    setState(() => _isPickingImage = true);
     try {
       final XFile? photo = await _imagePicker.pickImage(
         source: source,
@@ -666,9 +672,43 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
 
       final Uint8List bytes = await photo.readAsBytes();
       if (!mounted) return;
+      if (bytes.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text(
+              'Foto yang dipilih kosong. Coba ambil ulang atau pilih foto lain.',
+            ),
+            backgroundColor: context.colors.statusRejected,
+          ),
+        );
+        return;
+      }
       final allowAi = context.read<AppSettingsCubit>().state.enableAiReceiptScan;
       await _splitCubit.scanReceiptImage(bytes, allowAi: allowAi);
+    } on PlatformException catch (e) {
+      debugPrint('image_picker PlatformException(${e.code}): ${e.message}');
+      if (!mounted) return;
+      final label = source == ImageSource.camera ? 'kamera' : 'galeri';
+      final String msg = switch (e.code) {
+        'camera_access_denied' =>
+          'Izin kamera ditolak. Aktifkan izin Kamera di Pengaturan HP lalu coba lagi.',
+        'photo_access_denied' =>
+          'Izin akses foto/galeri ditolak. Aktifkan izin di Pengaturan HP lalu coba lagi.',
+        'no_available_camera' =>
+          'Kamera tidak ditemukan di perangkat ini. Gunakan tombol "Dari Galeri".',
+        'already_active' =>
+          'Pemilih foto masih terbuka. Tunggu sebentar lalu coba lagi.',
+        _ =>
+          'Tidak bisa membuka $label (${e.code}). Pastikan izin akses sudah diberikan.',
+      };
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          backgroundColor: context.colors.statusRejected,
+        ),
+      );
     } catch (e) {
+      debugPrint('captureAndScanReceipt error: $e');
       if (!mounted) return;
       final label = source == ImageSource.camera ? 'kamera' : 'galeri';
       ScaffoldMessenger.of(context).showSnackBar(
@@ -680,9 +720,11 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                   'Tidak bisa membuka $label. Pastikan izin akses sudah diberikan ya.',
             ),
           ),
-          backgroundColor: AppTheme.statusRejected,
+          backgroundColor: context.colors.statusRejected,
         ),
       );
+    } finally {
+      if (mounted) setState(() => _isPickingImage = false);
     }
   }
 

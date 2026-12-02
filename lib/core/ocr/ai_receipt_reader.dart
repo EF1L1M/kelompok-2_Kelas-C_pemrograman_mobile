@@ -32,7 +32,7 @@ class AiReceiptReader {
       String.fromEnvironment('GEMINI_MODEL', defaultValue: 'gemini-2.5-flash');
   static const String fallbackModel = 'gemini-2.5-flash-lite';
 
-  static const Duration timeout = Duration(seconds: 40);
+  static const Duration timeout = Duration(seconds: 15);
 
   static const Set<String> supportedCurrencies = {
     'IDR',
@@ -136,7 +136,19 @@ Aturan:
       } on FormatException {
         rethrow; // jawaban AI jelas (bukan struk / kosong) -> jangan coba model lain
       } catch (e) {
-        lastError = e; // model tidak tersedia / kuota habis -> coba model cadangan
+        lastError = e;
+        // Jika Firebase AI Logic belum diaktifkan / akses ditolak / offline,
+        // langsung hentikan agar segera fallback ke OCR lokal tanpa menunggu model ke-2.
+        final msg = e.toString().toLowerCase();
+        if (msg.contains('firebasevertexai') ||
+            msg.contains('api has not been used') ||
+            msg.contains('permission') ||
+            msg.contains('unauthorized') ||
+            msg.contains('socket') ||
+            msg.contains('failed host lookup') ||
+            msg.contains('network')) {
+          break;
+        }
       }
     }
     throw lastError ?? StateError('AI tidak tersedia.');
