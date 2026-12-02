@@ -78,7 +78,9 @@ class FirebaseAppConfig {
     if (_initialized) return;
 
     if (useEmulator) {
-      await Firebase.initializeApp(options: emulatorOptions);
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp(options: emulatorOptions);
+      }
       final host = emulatorHost;
       await FirebaseAuth.instance.useAuthEmulator(host, authEmulatorPort);
       FirebaseFirestore.instance.useFirestoreEmulator(
@@ -96,9 +98,16 @@ class FirebaseAppConfig {
         'Project: $projectId).',
       );
     } else {
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      );
+      if (Firebase.apps.isEmpty) {
+        try {
+          await Firebase.initializeApp(
+            options: DefaultFirebaseOptions.currentPlatform,
+          );
+        } on FirebaseException catch (e) {
+          // Abaikan jika native FirebaseInitProvider sudah menginisialisasi app [DEFAULT]
+          if (e.code != 'duplicate-app') rethrow;
+        }
+      }
       debugPrint(
         'BagiTigaKan terhubung ke Firebase Cloud (Project: $projectId).',
       );
