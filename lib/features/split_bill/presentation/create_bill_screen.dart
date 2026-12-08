@@ -813,6 +813,9 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
         ),
       ),
     );
+
+    if (!mounted || preset == null) return;
+    await _splitCubit.loadDemoReceipt(preset);
   }
 
   /// Bottom sheet khusus contoh struk (demo) tanpa menghalangi gestur klik

@@ -76,6 +76,24 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
   }
 
   @override
+  State<NotificationCenterScreen> createState() =>
+      _NotificationCenterScreenState();
+}
+
+class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
+  String? _boundUid;
+  Stream<List<AppNotification>>? _notifStream;
+
+  void _ensureStream(String uid) {
+    if (_boundUid != uid || _notifStream == null) {
+      _boundUid = uid;
+      _notifStream = context
+          .read<BillSettlementRepository>()
+          .watchUserNotifications(uid);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final currentUser = context.watch<AuthCubit>().currentUser;

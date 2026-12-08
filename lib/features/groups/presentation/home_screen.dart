@@ -33,6 +33,12 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
   }
 
   @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final authState = context.watch<AuthCubit>().state;
@@ -680,6 +686,139 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
             color: selected ? c.canvas : c.mutedInk,
           ),
         ),
+        const Spacer(),
+        _buildNotificationIconButton(context, unreadCount),
+        const SizedBox(width: 6),
+        const ThemeQuickToggleButton(),
+        const SizedBox(width: 6),
+        IconButton(
+          tooltip: 'Pengaturan',
+          style: IconButton.styleFrom(
+            backgroundColor: c.surface,
+            foregroundColor: c.ink,
+            side: BorderSide(color: c.border),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          onPressed: () => context.push('/settings'),
+          icon: const Icon(Icons.settings_rounded, size: 20),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBalanceCard(BuildContext context, UserBalanceSummary balance) {
+    final c = context.colors;
+    final net = balance.netBalanceIdr;
+    final isPositive = net > 0;
+    final isNegative = net < 0;
+
+    final String statusLabel = isPositive
+        ? 'Harus Diterima'
+        : (isNegative ? 'Harus Dibayar' : 'Semua Lunas');
+    final Color statusBg = isPositive
+        ? c.sageWash
+        : (isNegative ? c.apricotWash : c.surfaceSubtle);
+    final Color statusFg = isPositive
+        ? c.statusPaid
+        : (isNegative ? c.terracotta : c.mutedInk);
+
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Ringkasan Saldo',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: c.mutedInk,
+                ),
+              ),
+              StatusTag(
+                label: statusLabel,
+                backgroundColor: statusBg,
+                foregroundColor: statusFg,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${isPositive ? "+" : ""}${net.toRupiah()}',
+            style: AppTypography.money(
+              fontSize: 30,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.9,
+              color: isNegative ? c.terracotta : c.ink,
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 14),
+            child: Divider(),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Harus Dibayar',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: c.mutedInk,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      balance.totalYouOweIdr.toRupiah(),
+                      style: AppTypography.money(
+                        fontSize: 15.5,
+                        color:
+                            balance.totalYouOweIdr > 0 ? c.terracotta : c.ink,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                width: 1,
+                height: 34,
+                color: c.border,
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Harus Diterima',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: c.mutedInk,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      balance.totalOwedToYouIdr.toRupiah(),
+                      style: AppTypography.money(
+                        fontSize: 15.5,
+                        color: balance.totalOwedToYouIdr > 0
+                            ? c.statusPaid
+                            : c.ink,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

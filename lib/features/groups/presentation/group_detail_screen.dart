@@ -442,6 +442,12 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                                   backgroundColor: c.surfaceSubtle,
                                   foregroundColor: c.mutedInk,
                                 ),
+                                const Spacer(),
+                                StatusTag(
+                                  label: isAdmin ? 'Admin Grup' : 'Anggota',
+                                  backgroundColor: c.surfaceSubtle,
+                                  foregroundColor: c.mutedInk,
+                                ),
                               ],
                             ),
                           ),
