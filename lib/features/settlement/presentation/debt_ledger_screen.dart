@@ -26,6 +26,37 @@ const List<String> _paymentMethods = [
   'Tunai',
 ];
 
+class _TabCountBadge extends StatelessWidget {
+  final int count;
+  final Color backgroundColor;
+  final Color foregroundColor;
+
+  const _TabCountBadge({
+    required this.count,
+    required this.backgroundColor,
+    required this.foregroundColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        '$count',
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: foregroundColor,
+        ),
+      ),
+    );
+  }
+}
+
 class DebtLedgerScreen extends StatefulWidget {
   final String groupId;
 
@@ -59,13 +90,7 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
 
   void _showSnack(String message, {bool isError = false}) {
     if (!mounted) return;
-    final c = context.colors;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? c.statusRejected : c.primaryButton,
-      ),
-    );
+    AppFeedback.showSnackBar(context, message, isError: isError);
   }
 
   String _errorText(Object e) => AppAuthException.friendlyMessage(
@@ -88,132 +113,181 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
     final isDesktop = ResponsiveLayout.isDesktop(context);
     final hPad = ResponsiveLayout.horizontalPadding(context);
 
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        backgroundColor: c.canvas,
-        appBar: AppBar(
-          backgroundColor: isDesktop ? c.surface : c.canvas,
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back_rounded),
-            onPressed: () => context.canPop()
-                ? context.pop()
-                : context.go('/groups/${widget.groupId}'),
-          ),
-          title: StreamBuilder<GroupModel?>(
-            stream: _groupStream,
-            builder: (context, snap) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Utang Bareng',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
-                ),
-                if (snap.data != null)
-                  Text(
-                    snap.data!.groupName,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: c.mutedInk,
+    return StreamBuilder<GroupDebtLedger>(
+      stream: _ledgerStream,
+      builder: (context, snap) {
+        final ledger = snap.data;
+        final int iOweCount = ledger?.iOwe.length ?? 0;
+        final int owedToMeCount = ledger?.owedToMe.length ?? 0;
+        final int pendingConfirm = ledger?.pendingConfirmationCount ?? 0;
+
+        return DefaultTabController(
+          length: 2,
+          child: Scaffold(
+            backgroundColor: c.canvas,
+            appBar: AppBar(
+              backgroundColor: isDesktop ? c.surface : c.canvas,
+              leading: IconButton(
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () => context.canPop()
+                    ? context.pop()
+                    : context.go('/groups/${widget.groupId}'),
+              ),
+              title: StreamBuilder<GroupModel?>(
+                stream: _groupStream,
+                builder: (context, groupSnap) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Utang Bareng',
+                      style:
+                          TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
                     ),
-                  ),
-              ],
-            ),
-          ),
-          bottom: isDesktop
-              ? PreferredSize(
-                  preferredSize: const Size.fromHeight(1),
-                  child: Divider(height: 1, color: c.border),
-                )
-              : const TabBar(
-                  tabs: [
-                    Tab(text: 'Harus Dibayar'),
-                    Tab(text: 'Harus Diterima'),
+                    if (groupSnap.data != null)
+                      Text(
+                        groupSnap.data!.groupName,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: c.mutedInk,
+                        ),
+                      ),
                   ],
                 ),
-        ),
-        body: StreamBuilder<GroupDebtLedger>(
-          stream: _ledgerStream,
-          builder: (context, snap) {
-            if (snap.hasError) {
-              return const Center(
-                child: EmptyStateView(
-                  icon: Icons.cloud_off_outlined,
-                  title: 'Gagal memuat data utang',
-                  subtitle:
-                      'Periksa koneksi internetmu lalu coba lagi sebentar ya.',
-                ),
-              );
-            }
-            final ledger = snap.data;
-            if (ledger == null) {
-              return const Padding(
-                padding: EdgeInsets.all(18),
-                child: SkeletonCardList(count: 3, cardHeight: 110),
-              );
-            }
+              ),
+              bottom: isDesktop
+                  ? PreferredSize(
+                      preferredSize: const Size.fromHeight(1),
+                      child: Divider(height: 1, color: c.border),
+                    )
+                  : TabBar(
+                      tabs: [
+                        Tab(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text('Harus Dibayar'),
+                              if (iOweCount > 0) ...[
+                                const SizedBox(width: 6),
+                                _TabCountBadge(
+                                  count: iOweCount,
+                                  backgroundColor: c.apricotWash,
+                                  foregroundColor: c.terracotta,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        Tab(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text('Harus Diterima'),
+                              if (pendingConfirm > 0) ...[
+                                const SizedBox(width: 6),
+                                _TabCountBadge(
+                                  count: pendingConfirm,
+                                  backgroundColor: c.butterWash,
+                                  foregroundColor: c.honeyAmber,
+                                ),
+                              ] else if (owedToMeCount > 0) ...[
+                                const SizedBox(width: 6),
+                                _TabCountBadge(
+                                  count: owedToMeCount,
+                                  backgroundColor: c.sageWash,
+                                  foregroundColor: c.statusPaid,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+            body: Builder(
+              builder: (context) {
+                if (snap.hasError) {
+                  return const Center(
+                    child: EmptyStateView(
+                      icon: Icons.cloud_off_outlined,
+                      title: 'Gagal memuat data utang',
+                      subtitle:
+                          'Periksa koneksi internetmu lalu coba lagi sebentar ya.',
+                    ),
+                  );
+                }
+                if (ledger == null) {
+                  return const Padding(
+                    padding: EdgeInsets.all(18),
+                    child: SkeletonCardList(count: 3, cardHeight: 110),
+                  );
+                }
 
-            if (isDesktop) {
-              return Padding(
-                padding: EdgeInsets.fromLTRB(hPad, 18, hPad, 0),
-                child: Column(
+                if (isDesktop) {
+                  return Padding(
+                    padding: EdgeInsets.fromLTRB(hPad, 18, hPad, 0),
+                    child: Column(
+                      children: [
+                        _SummaryHeader(ledger: ledger),
+                        const SizedBox(height: 14),
+                        Expanded(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    SectionHeader(
+                                      title:
+                                          'Harus Dibayar (${ledger.iOwe.length})',
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Expanded(child: _buildIOweTab(ledger)),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 24),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    SectionHeader(
+                                      title:
+                                          'Harus Diterima (${ledger.owedToMe.length})',
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Expanded(
+                                      child: _buildOwedToMeTab(ledger, uid),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+
+                return Column(
                   children: [
                     _SummaryHeader(ledger: ledger),
-                    const SizedBox(height: 14),
                     Expanded(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: TabBarView(
                         children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                SectionHeader(
-                                  title: 'Harus Dibayar (${ledger.iOwe.length})',
-                                ),
-                                const SizedBox(height: 8),
-                                Expanded(child: _buildIOweTab(ledger)),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 24),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                SectionHeader(
-                                  title:
-                                      'Harus Diterima (${ledger.owedToMe.length})',
-                                ),
-                                const SizedBox(height: 8),
-                                Expanded(child: _buildOwedToMeTab(ledger, uid)),
-                              ],
-                            ),
-                          ),
+                          _buildIOweTab(ledger),
+                          _buildOwedToMeTab(ledger, uid),
                         ],
                       ),
                     ),
                   ],
-                ),
-              );
-            }
-
-            return Column(
-              children: [
-                _SummaryHeader(ledger: ledger),
-                Expanded(
-                  child: TabBarView(
-                    children: [
-                      _buildIOweTab(ledger),
-                      _buildOwedToMeTab(ledger, uid),
-                    ],
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
+                );
+              },
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -360,6 +434,17 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: sheetCtx.colors.border,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
                   Text(
                     'Bayar ke ${pair.creditor.fullName}',
                     style: const TextStyle(
@@ -403,10 +488,19 @@ class _DebtLedgerScreenState extends State<DebtLedgerScreen> {
                       ),
                       if (maxAmount >= 2000)
                         ActionChip(
-                          label: const Text('Setengahnya'),
+                          label: const Text('50%'),
                           onPressed: () => setSheet(() {
                             amountCtrl.text =
                                 (maxAmount / 2).roundToDouble().toStringAsFixed(0);
+                            errorText = null;
+                          }),
+                        ),
+                      if (maxAmount >= 20000)
+                        ActionChip(
+                          label: const Text('25%'),
+                          onPressed: () => setSheet(() {
+                            amountCtrl.text =
+                                (maxAmount * 0.25).roundToDouble().toStringAsFixed(0);
                             errorText = null;
                           }),
                         ),

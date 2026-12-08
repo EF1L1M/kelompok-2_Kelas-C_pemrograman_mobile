@@ -8,6 +8,7 @@ import 'core/router/url_strategy_stub.dart'
     if (dart.library.js_interop) 'core/router/url_strategy_web.dart';
 import 'core/services/notification_service.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/app_components.dart';
 import 'features/auth/cubit/auth_cubit.dart';
 import 'features/auth/cubit/auth_state.dart';
 import 'features/groups/cubit/group_cubit.dart';
@@ -65,39 +66,51 @@ class _StartupErrorApp extends StatelessWidget {
       title: 'BagiTigaKan',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: Scaffold(
-        body: SafeArea(
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.error_outline_rounded,
-                    size: 48,
-                    color: AppTheme.statusRejected,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: ThemeMode.system,
+      home: Builder(
+        builder: (ctx) {
+          final c = ctx.colors;
+          return Scaffold(
+            backgroundColor: c.canvas,
+            body: SafeArea(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.error_outline_rounded,
+                        size: 48,
+                        color: c.statusRejected,
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        'Gagal Memulai BagiTigaKan',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: c.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        errorDetail,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: c.mutedInk,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 14),
-                  const Text(
-                    'Gagal Memulai BagiTigaKan',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    errorDetail,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: AppTheme.mutedInk,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -184,22 +197,33 @@ class _SmartSplitBillAppState extends State<SmartSplitBillApp> {
       (event) {
         final messenger = _scaffoldMessengerKey.currentState;
         if (messenger == null) return;
+        final isDark = Theme.of(messenger.context).brightness == Brightness.dark;
+        final palette = isDark ? AppPalette.dark : AppPalette.light;
         messenger.hideCurrentSnackBar();
         messenger.showSnackBar(
           SnackBar(
             duration: const Duration(seconds: 4),
-            backgroundColor: AppTheme.darkSlate,
+            backgroundColor:
+                isDark ? palette.surfaceSubtle : palette.ink,
             behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: isDark
+                  ? BorderSide(color: palette.border)
+                  : BorderSide.none,
+            ),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   event.title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 13,
-                    color: Color(0xFF34D399),
+                    color: isDark
+                        ? palette.primary
+                        : const Color(0xFF45C496),
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -207,7 +231,10 @@ class _SmartSplitBillAppState extends State<SmartSplitBillApp> {
                   event.body,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12, color: Colors.white),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: isDark ? palette.ink : Colors.white,
+                  ),
                 ),
               ],
             ),
@@ -215,7 +242,9 @@ class _SmartSplitBillAppState extends State<SmartSplitBillApp> {
               label: event.payload.billId.isNotEmpty
                   ? 'Buka Tagihan'
                   : 'Buka Utang Bareng',
-              textColor: const Color(0xFF8BE0BE),
+              textColor: isDark
+                  ? palette.primary
+                  : const Color(0xFF8BE0BE),
               onPressed: () {
                 NotificationService.instance.triggerNotificationTap(
                   event.payload,
@@ -258,6 +287,7 @@ class _SmartSplitBillAppState extends State<SmartSplitBillApp> {
           builder: (context, settingsState) => MaterialApp.router(
             title: 'BagiTigaKan',
             debugShowCheckedModeBanner: false,
+            scrollBehavior: const AppScrollBehavior(),
             scaffoldMessengerKey: _scaffoldMessengerKey,
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,

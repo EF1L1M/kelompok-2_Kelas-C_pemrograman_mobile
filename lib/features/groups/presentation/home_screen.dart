@@ -23,6 +23,14 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = '';
+  String _groupFilter = 'all'; // all | attention | admin
+  bool _dismissedPaymentNudge = false;
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   void dispose() {
@@ -52,26 +60,36 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
     return BlocConsumer<GroupCubit, GroupDashboardState>(
       listener: (context, state) {
         if (state.feedbackMessage != null) {
-          final palette = context.colors;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(state.feedbackMessage!),
-              backgroundColor: state.isErrorFeedback
-                  ? palette.statusRejected
-                  : palette.primaryButton,
-            ),
+          AppFeedback.showSnackBar(
+            context,
+            state.feedbackMessage!,
+            isError: state.isErrorFeedback,
           );
         }
       },
       builder: (context, groupState) {
         final actionableBills = groupState.actionableBills;
         final filteredGroups = groupState.groups.where((g) {
+          if (_groupFilter == 'admin' && g.adminUid != currentUser.uid) {
+            return false;
+          }
+          if (_groupFilter == 'attention') {
+            final bal = groupState.balanceForGroup(g.groupId);
+            final pending = groupState.pendingIncomingCountForGroup(
+              g.groupId,
+              currentUser.uid,
+            );
+            if (bal.netBalanceIdr.abs() < 1 && pending == 0) return false;
+          }
           if (_searchQuery.trim().isEmpty) return true;
           final q = _searchQuery.trim().toLowerCase();
           return g.groupName.toLowerCase().contains(q) ||
               g.description.toLowerCase().contains(q) ||
               g.inviteCode.toLowerCase().contains(q);
         }).toList();
+
+        final showPaymentNudge =
+            currentUser.paymentInfo.trim().isEmpty && !_dismissedPaymentNudge;
 
         final isDesktop = ResponsiveLayout.isDesktop(context);
         final hPad = ResponsiveLayout.horizontalPadding(context);
@@ -86,6 +104,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                     groupState: groupState,
                     actionableBills: actionableBills,
                     filteredGroups: filteredGroups,
+                    showPaymentNudge: showPaymentNudge,
                     hPad: hPad,
                   )
                 : CustomScrollView(
@@ -100,6 +119,13 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                           ),
                         ),
                       ),
+                      if (showPaymentNudge)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                            child: _buildPaymentInfoNudge(context),
+                          ),
+                        ),
                       SliverToBoxAdapter(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -157,12 +183,16 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                       SliverToBoxAdapter(
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(20, 24, 20, 10),
-                          child: _buildGroupListHeader(context, groupState),
+                          child: _buildGroupListHeader(
+                            context,
+                            groupState,
+                            currentUser: currentUser,
+                          ),
                         ),
                       ),
                       if (filteredGroups.isEmpty)
                         SliverToBoxAdapter(
-                          child: _buildEmptyGroupsView(groupState),
+                          child: _buildEmptyGroupsView(context, groupState),
                         )
                       else
                         SliverPadding(
@@ -204,11 +234,13 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
     required GroupDashboardState groupState,
     required List<ActionableBillItem> actionableBills,
     required List<GroupModel> filteredGroups,
+    required bool showPaymentNudge,
     required double hPad,
   }) {
     final c = context.colors;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final int gridCols = screenWidth >= 1420 ? 3 : 2;
+    final double cardExtent = 144 * ResponsiveLayout.cardTextScale(context);
 
     return Column(
       children: [
@@ -247,9 +279,61 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                 label: const Text('Pengaturan'),
               ),
               const SizedBox(width: 10),
-              InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => context.push('/settings'),
+              PopupMenuButton<String>(
+                tooltip: 'Menu Akun',
+                offset: const Offset(0, 48),
+                onSelected: (value) async {
+                  if (value == 'settings') {
+                    context.push('/settings');
+                  } else if (value == 'onboarding') {
+                    context.push('/onboarding');
+                  } else if (value == 'logout') {
+                    await context.read<AuthCubit>().signOut();
+                  }
+                },
+                itemBuilder: (ctx) => [
+                  PopupMenuItem(
+                    value: 'settings',
+                    child: ListTile(
+                      leading: const Icon(Icons.person_outline_rounded, size: 20),
+                      title: const Text('Profil & Rekening'),
+                      subtitle: Text(
+                        currentUser.email,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11.5),
+                      ),
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'onboarding',
+                    child: ListTile(
+                      leading: Icon(Icons.menu_book_outlined, size: 20),
+                      title: Text('Panduan Awal'),
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                    ),
+                  ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem(
+                    value: 'logout',
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.logout_rounded,
+                        size: 20,
+                        color: c.statusRejected,
+                      ),
+                      title: Text(
+                        'Keluar',
+                        style: TextStyle(color: c.statusRejected),
+                      ),
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                    ),
+                  ),
+                ],
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -279,7 +363,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                       ),
                       const SizedBox(width: 4),
                       Icon(
-                        Icons.chevron_right_rounded,
+                        Icons.keyboard_arrow_down_rounded,
                         size: 18,
                         color: c.mutedInk,
                       ),
@@ -303,6 +387,10 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (showPaymentNudge) ...[
+                          _buildPaymentInfoNudge(context),
+                          const SizedBox(height: 12),
+                        ],
                         _buildBalanceCard(context, groupState.overallBalance),
                         const SizedBox(height: 12),
                         _buildQuickActionsRow(context),
@@ -339,12 +427,18 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                       _buildGroupListHeader(
                         context,
                         groupState,
+                        currentUser: currentUser,
                         compactDesktop: true,
                       ),
                       const SizedBox(height: 14),
                       Expanded(
                         child: filteredGroups.isEmpty
-                            ? Center(child: _buildEmptyGroupsView(groupState))
+                            ? Center(
+                                child: _buildEmptyGroupsView(
+                                  context,
+                                  groupState,
+                                ),
+                              )
                             : GridView.builder(
                                 padding: const EdgeInsets.only(bottom: 32),
                                 gridDelegate:
@@ -352,7 +446,7 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
                                   crossAxisCount: gridCols,
                                   crossAxisSpacing: 14,
                                   mainAxisSpacing: 14,
-                                  mainAxisExtent: 136,
+                                  mainAxisExtent: cardExtent,
                                 ),
                                 itemCount: filteredGroups.length,
                                 itemBuilder: (context, index) {
@@ -380,6 +474,44 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildPaymentInfoNudge(BuildContext context) {
+    final c = context.colors;
+    return AppSurfaceCard(
+      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+      color: c.sageWash,
+      borderColor: c.primary.withValues(alpha: 0.35),
+      onTap: () => context.push('/settings'),
+      child: Row(
+        children: [
+          Icon(
+            Icons.account_balance_outlined,
+            size: 18,
+            color: c.primary,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Isi info rekening/e-wallet di Pengaturan agar teman mudah transfer saat kamu bayar dulu.',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: c.ink,
+                height: 1.35,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Tutup sementara',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            icon: Icon(Icons.close_rounded, size: 17, color: c.mutedInk),
+            onPressed: () => setState(() => _dismissedPaymentNudge = true),
+          ),
+        ],
+      ),
     );
   }
 
@@ -414,9 +546,50 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
   Widget _buildGroupListHeader(
     BuildContext context,
     GroupDashboardState groupState, {
+    required AppUser currentUser,
     bool compactDesktop = false,
   }) {
     final c = context.colors;
+    final int attentionCount = groupState.groups.where((g) {
+      final bal = groupState.balanceForGroup(g.groupId);
+      final pending = groupState.pendingIncomingCountForGroup(
+        g.groupId,
+        currentUser.uid,
+      );
+      return bal.netBalanceIdr.abs() >= 1 || pending > 0;
+    }).length;
+    final int adminCount = groupState.groups
+        .where((g) => g.adminUid == currentUser.uid)
+        .length;
+
+    final Widget filterRow = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          _buildGroupFilterChip(
+            context,
+            label: 'Semua (${groupState.groups.length})',
+            selected: _groupFilter == 'all',
+            onTap: () => setState(() => _groupFilter = 'all'),
+          ),
+          const SizedBox(width: 8),
+          _buildGroupFilterChip(
+            context,
+            label: 'Perlu Aksi ($attentionCount)',
+            selected: _groupFilter == 'attention',
+            onTap: () => setState(() => _groupFilter = 'attention'),
+          ),
+          const SizedBox(width: 8),
+          _buildGroupFilterChip(
+            context,
+            label: 'Admin ($adminCount)',
+            selected: _groupFilter == 'admin',
+            onTap: () => setState(() => _groupFilter = 'admin'),
+          ),
+        ],
+      ),
+    );
+
     final searchField = TextField(
       controller: _searchCtrl,
       onChanged: (val) => setState(() => _searchQuery = val),
@@ -441,20 +614,29 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
     );
 
     if (compactDesktop) {
-      return Row(
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Grup Patungan (${groupState.groups.length})',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.35,
-              color: c.ink,
-            ),
+          Row(
+            children: [
+              Text(
+                'Grup Patungan (${groupState.groups.length})',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.35,
+                  color: c.ink,
+                ),
+              ),
+              const Spacer(),
+              if (groupState.groups.length > 1)
+                SizedBox(width: 280, child: searchField),
+            ],
           ),
-          const Spacer(),
-          if (groupState.groups.length > 1)
-            SizedBox(width: 280, child: searchField),
+          if (groupState.groups.length > 1) ...[
+            const SizedBox(height: 10),
+            filterRow,
+          ],
         ],
       );
     }
@@ -468,20 +650,215 @@ class _HomeScreenState extends State<HomeScreen> with FormValidatorMixin {
         if (groupState.groups.length > 1) ...[
           const SizedBox(height: 10),
           searchField,
+          const SizedBox(height: 10),
+          filterRow,
         ],
       ],
     );
   }
 
-  Widget _buildEmptyGroupsView(GroupDashboardState groupState) {
+  Widget _buildGroupFilterChip(
+    BuildContext context, {
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final c = context.colors;
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () {
+        AppHaptics.selection();
+        onTap();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? c.ink : c.surface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: selected ? c.ink : c.border),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: selected ? c.canvas : c.mutedInk,
+          ),
+        ),
+        const Spacer(),
+        _buildNotificationIconButton(context, unreadCount),
+        const SizedBox(width: 6),
+        const ThemeQuickToggleButton(),
+        const SizedBox(width: 6),
+        IconButton(
+          tooltip: 'Pengaturan',
+          style: IconButton.styleFrom(
+            backgroundColor: c.surface,
+            foregroundColor: c.ink,
+            side: BorderSide(color: c.border),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          onPressed: () => context.push('/settings'),
+          icon: const Icon(Icons.settings_rounded, size: 20),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBalanceCard(BuildContext context, UserBalanceSummary balance) {
+    final c = context.colors;
+    final net = balance.netBalanceIdr;
+    final isPositive = net > 0;
+    final isNegative = net < 0;
+
+    final String statusLabel = isPositive
+        ? 'Harus Diterima'
+        : (isNegative ? 'Harus Dibayar' : 'Semua Lunas');
+    final Color statusBg = isPositive
+        ? c.sageWash
+        : (isNegative ? c.apricotWash : c.surfaceSubtle);
+    final Color statusFg = isPositive
+        ? c.statusPaid
+        : (isNegative ? c.terracotta : c.mutedInk);
+
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Ringkasan Saldo',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: c.mutedInk,
+                ),
+              ),
+              StatusTag(
+                label: statusLabel,
+                backgroundColor: statusBg,
+                foregroundColor: statusFg,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${isPositive ? "+" : ""}${net.toRupiah()}',
+            style: AppTypography.money(
+              fontSize: 30,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.9,
+              color: isNegative ? c.terracotta : c.ink,
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 14),
+            child: Divider(),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Harus Dibayar',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: c.mutedInk,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      balance.totalYouOweIdr.toRupiah(),
+                      style: AppTypography.money(
+                        fontSize: 15.5,
+                        color:
+                            balance.totalYouOweIdr > 0 ? c.terracotta : c.ink,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                width: 1,
+                height: 34,
+                color: c.border,
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Harus Diterima',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: c.mutedInk,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      balance.totalOwedToYouIdr.toRupiah(),
+                      style: AppTypography.money(
+                        fontSize: 15.5,
+                        color: balance.totalOwedToYouIdr > 0
+                            ? c.statusPaid
+                            : c.ink,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyGroupsView(
+    BuildContext context,
+    GroupDashboardState groupState,
+  ) {
+    final bool hasNoGroups = groupState.groups.isEmpty;
     return EmptyStateView(
       icon: Icons.groups_outlined,
-      title: groupState.groups.isEmpty
+      title: hasNoGroups
           ? 'Belum ada grup patungan'
-          : 'Grup tidak ditemukan',
-      subtitle: groupState.groups.isEmpty
+          : _searchQuery.trim().isNotEmpty
+              ? 'Grup tidak ditemukan'
+              : 'Tidak ada grup di filter ini',
+      subtitle: hasNoGroups
           ? 'Buat grup baru untuk nongkrong, kos, atau liburan — atau gabung memakai kode undangan temanmu.'
-          : 'Tidak ada grup yang cocok dengan "$_searchQuery".',
+          : _searchQuery.trim().isNotEmpty
+              ? 'Tidak ada grup yang cocok dengan "${_searchQuery.trim()}".'
+              : 'Coba pilih filter "Semua" untuk melihat seluruh grupmu.',
+      action: hasNoGroups
+          ? ElevatedButton.icon(
+              onPressed: () {
+                AppHaptics.selection();
+                _showCreateGroupDialog(context);
+              },
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('Buat Grup Pertama'),
+            )
+          : OutlinedButton(
+              onPressed: () {
+                _searchCtrl.clear();
+                setState(() {
+                  _searchQuery = '';
+                  _groupFilter = 'all';
+                });
+              },
+              child: const Text('Reset Filter'),
+            ),
     );
   }
 

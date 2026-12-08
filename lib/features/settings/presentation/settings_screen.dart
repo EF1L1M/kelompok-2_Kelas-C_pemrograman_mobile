@@ -625,8 +625,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                 ),
                 subtitle: Text(
                   FirebaseAppConfig.useEmulator
-                      ? 'Versi 0.9.2 (build 4) · Mode Emulator Lokal (${FirebaseAppConfig.emulatorHost})'
-                      : 'Versi 0.9.2 (build 4) · Terhubung ke Firebase Cloud',
+                      ? 'Versi 0.10.0 (build 5) · Mode Emulator Lokal (${FirebaseAppConfig.emulatorHost})'
+                      : 'Versi 0.10.0 (build 5) · Terhubung ke Firebase Cloud',
                   style: TextStyle(fontSize: 12.5, color: c.mutedInk),
                 ),
               ),

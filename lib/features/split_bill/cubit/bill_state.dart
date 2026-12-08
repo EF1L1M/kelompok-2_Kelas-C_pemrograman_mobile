@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import '../../../models/erd_models.dart';
 
 // ============================================================================
@@ -90,6 +91,7 @@ final class BillLoaded extends BillState {
   final double discountIdr;
   final double grandTotalIdr;
   final String? ocrIsolateBadge;
+  final Uint8List? scannedReceiptBytes;
 
   const BillLoaded({
     required this.title,
@@ -109,12 +111,33 @@ final class BillLoaded extends BillState {
     required this.discountIdr,
     required this.grandTotalIdr,
     this.ocrIsolateBadge,
+    this.scannedReceiptBytes,
   });
 
   /// Cek apakah semua item sudah memiliki minimal 1 anggota penanggung (UFD-3b)
   bool get allItemsAssigned =>
       items.isNotEmpty &&
       items.every((item) => item.assignedMemberUids.isNotEmpty);
+
+  /// Jumlah item yang belum memiliki anggota penanggung.
+  int get unassignedItemCount =>
+      items.where((item) => item.assignedMemberUids.isEmpty).length;
+
+  /// Cek apakah seluruh item sudah memilih semua anggota grup (untuk tombol Bagi Rata Semua).
+  bool get allItemsSplitEqually =>
+      items.isNotEmpty &&
+      groupMembers.isNotEmpty &&
+      items.every(
+        (item) => item.assignedMemberUids.length == groupMembers.length,
+      );
+
+  /// Apakah draft sudah berisi perubahan yang perlu dilindungi sebelum keluar.
+  bool get hasDraftChanges =>
+      title.trim().isNotEmpty ||
+      items.isNotEmpty ||
+      taxOrigin > 0 ||
+      serviceOrigin > 0 ||
+      discountOrigin > 0;
 
   /// Jumlah total seluruh peserta (Harus sama dengan grandTotalIdr -> Selisih Rp0!)
   double get sumOfParticipantTotalsIdr => computedSplits.fold<double>(

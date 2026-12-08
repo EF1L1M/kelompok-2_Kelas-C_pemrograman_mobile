@@ -401,19 +401,46 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                             padding: const EdgeInsets.symmetric(vertical: 2),
                             child: Row(
                               children: [
-                                Icon(
-                                  Icons.people_outline_rounded,
-                                  size: 18,
-                                  color: c.primary,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  '${members.length} anggota · Kelola',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
+                                if (members.isNotEmpty) ...[
+                                  AvatarStack(
+                                    radius: 13,
+                                    maxVisible: 4,
+                                    items: members
+                                        .map(
+                                          (m) => AvatarStackItem(
+                                            initials: m.user.initials,
+                                            photoUrl: m.user.photoUrl,
+                                            tooltip: m.user.fullName,
+                                          ),
+                                        )
+                                        .toList(),
+                                  ),
+                                  const SizedBox(width: 10),
+                                ] else ...[
+                                  Icon(
+                                    Icons.people_outline_rounded,
+                                    size: 18,
                                     color: c.primary,
                                   ),
+                                  const SizedBox(width: 8),
+                                ],
+                                Expanded(
+                                  child: Text(
+                                    '${members.length} anggota · Kelola',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: c.primary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                StatusTag(
+                                  label: isAdmin ? 'Admin Grup' : 'Anggota',
+                                  backgroundColor: c.surfaceSubtle,
+                                  foregroundColor: c.mutedInk,
                                 ),
                                 const Spacer(),
                                 StatusTag(
@@ -696,6 +723,34 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                                                 subtitle: allBills.isEmpty
                                                     ? 'Klik "Catat Tagihan Baru" di panel kiri setelah makan atau belanja bareng.'
                                                     : 'Coba pilih filter lain atau ubah kata kunci pencarian.',
+                                                action: allBills.isEmpty
+                                                    ? ElevatedButton.icon(
+                                                        onPressed: () {
+                                                          AppHaptics.selection();
+                                                          context.push(
+                                                            '/groups/${widget.groupId}/create-bill',
+                                                          );
+                                                        },
+                                                        icon: const Icon(
+                                                          Icons.add_rounded,
+                                                          size: 18,
+                                                        ),
+                                                        label: const Text(
+                                                          'Catat Tagihan Pertama',
+                                                        ),
+                                                      )
+                                                    : OutlinedButton(
+                                                        onPressed: () {
+                                                          _billSearchCtrl.clear();
+                                                          setState(() {
+                                                            _billSearchQuery = '';
+                                                            _statusFilter = 'all';
+                                                          });
+                                                        },
+                                                        child: const Text(
+                                                          'Reset Filter',
+                                                        ),
+                                                      ),
                                               ),
                                             )
                                           : gridCols == 2
@@ -705,11 +760,15 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                                                     bottom: 36,
                                                   ),
                                                   gridDelegate:
-                                                      const SliverGridDelegateWithFixedCrossAxisCount(
+                                                      SliverGridDelegateWithFixedCrossAxisCount(
                                                     crossAxisCount: 2,
                                                     crossAxisSpacing: 14,
                                                     mainAxisSpacing: 14,
-                                                    mainAxisExtent: 108,
+                                                    mainAxisExtent: 114 *
+                                                        ResponsiveLayout
+                                                            .cardTextScale(
+                                                          context,
+                                                        ),
                                                   ),
                                                   itemCount:
                                                       filteredBills.length,
@@ -826,6 +885,27 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                             subtitle: allBills.isEmpty
                                 ? 'Tekan "Catat Tagihan" di kanan bawah setelah makan atau belanja bareng.'
                                 : 'Coba pilih filter lain atau ubah kata kunci pencarian.',
+                            action: allBills.isEmpty
+                                ? ElevatedButton.icon(
+                                    onPressed: () {
+                                      AppHaptics.selection();
+                                      context.push(
+                                        '/groups/${widget.groupId}/create-bill',
+                                      );
+                                    },
+                                    icon: const Icon(Icons.add_rounded, size: 18),
+                                    label: const Text('Catat Tagihan Pertama'),
+                                  )
+                                : OutlinedButton(
+                                    onPressed: () {
+                                      _billSearchCtrl.clear();
+                                      setState(() {
+                                        _billSearchQuery = '';
+                                        _statusFilter = 'all';
+                                      });
+                                    },
+                                    child: const Text('Reset Filter'),
+                                  ),
                           ),
                         )
                       else
@@ -946,9 +1026,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                   trailing: canKick
                       ? IconButton(
                           tooltip: 'Keluarkan dari grup',
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.person_remove_outlined,
-                            color: AppTheme.statusRejected,
+                            color: ctx.colors.statusRejected,
                             size: 20,
                           ),
                           onPressed: () {
@@ -1009,28 +1089,21 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                           );
                           if (context.mounted) {
                             AppHaptics.light();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  '${addedUser.fullName} ditambahkan ke grup.',
-                                ),
-                                backgroundColor: AppTheme.primaryEmerald,
-                              ),
+                            AppFeedback.showSnackBar(
+                              context,
+                              '${addedUser.fullName} ditambahkan ke grup.',
                             );
                           }
                         } catch (e) {
                           if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  AppAuthException.friendlyMessage(
-                                    e,
-                                    fallback:
-                                        'Gagal menambahkan anggota. Coba lagi sebentar ya.',
-                                  ),
-                                ),
-                                backgroundColor: AppTheme.statusRejected,
+                            AppFeedback.showSnackBar(
+                              context,
+                              AppAuthException.friendlyMessage(
+                                e,
+                                fallback:
+                                    'Gagal menambahkan anggota. Coba lagi sebentar ya.',
                               ),
+                              isError: true,
                             );
                           }
                         }
@@ -1068,7 +1141,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.statusRejected,
+              backgroundColor: ctx.colors.statusRejected,
+              foregroundColor: Colors.white,
             ),
             onPressed: () async {
               Navigator.pop(ctx);
@@ -1079,28 +1153,21 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                   targetUserUid: targetMember.user.uid,
                 );
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        '${targetMember.user.fullName} dikeluarkan dari grup.',
-                      ),
-                      backgroundColor: AppTheme.primaryEmerald,
-                    ),
+                  AppFeedback.showSnackBar(
+                    context,
+                    '${targetMember.user.fullName} dikeluarkan dari grup.',
                   );
                 }
               } catch (e) {
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        AppAuthException.friendlyMessage(
-                          e,
-                          fallback:
-                              'Gagal mengeluarkan anggota. Coba lagi sebentar ya.',
-                        ),
-                      ),
-                      backgroundColor: AppTheme.statusRejected,
+                  AppFeedback.showSnackBar(
+                    context,
+                    AppAuthException.friendlyMessage(
+                      e,
+                      fallback:
+                          'Gagal mengeluarkan anggota. Coba lagi sebentar ya.',
                     ),
+                    isError: true,
                   );
                 }
               }
@@ -1132,7 +1199,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.statusRejected,
+              backgroundColor: ctx.colors.statusRejected,
+              foregroundColor: Colors.white,
             ),
             onPressed: () async {
               Navigator.pop(ctx);
@@ -1142,27 +1210,23 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                   userUid: userUid,
                 );
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content:
-                          Text('Kamu sudah keluar dari "${group.groupName}".'),
-                    ),
+                  AppFeedback.showSnackBar(
+                    context,
+                    'Kamu sudah keluar dari "${group.groupName}".',
+                    isNeutral: true,
                   );
                   context.go('/home');
                 }
               } catch (e) {
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        AppAuthException.friendlyMessage(
-                          e,
-                          fallback:
-                              'Gagal keluar dari grup. Coba lagi sebentar ya.',
-                        ),
-                      ),
-                      backgroundColor: AppTheme.statusRejected,
+                  AppFeedback.showSnackBar(
+                    context,
+                    AppAuthException.friendlyMessage(
+                      e,
+                      fallback:
+                          'Gagal keluar dari grup. Coba lagi sebentar ya.',
                     ),
+                    isError: true,
                   );
                 }
               }
@@ -1231,26 +1295,18 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                     );
                 if (context.mounted) {
                   AppHaptics.light();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Info grup diperbarui.'),
-                      backgroundColor: AppTheme.primaryEmerald,
-                    ),
-                  );
+                  AppFeedback.showSnackBar(context, 'Info grup diperbarui.');
                 }
               } catch (e) {
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        AppAuthException.friendlyMessage(
-                          e,
-                          fallback:
-                              'Gagal memperbarui grup. Coba lagi sebentar ya.',
-                        ),
-                      ),
-                      backgroundColor: AppTheme.statusRejected,
+                  AppFeedback.showSnackBar(
+                    context,
+                    AppAuthException.friendlyMessage(
+                      e,
+                      fallback:
+                          'Gagal memperbarui grup. Coba lagi sebentar ya.',
                     ),
+                    isError: true,
                   );
                 }
               }
@@ -1281,7 +1337,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.statusRejected,
+              backgroundColor: ctx.colors.statusRejected,
+              foregroundColor: Colors.white,
             ),
             onPressed: () async {
               Navigator.pop(ctx);
@@ -1293,17 +1350,14 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                 if (context.mounted) context.go('/home');
               } catch (e) {
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        AppAuthException.friendlyMessage(
-                          e,
-                          fallback:
-                              'Gagal menghapus grup. Coba lagi sebentar ya.',
-                        ),
-                      ),
-                      backgroundColor: AppTheme.statusRejected,
+                  AppFeedback.showSnackBar(
+                    context,
+                    AppAuthException.friendlyMessage(
+                      e,
+                      fallback:
+                          'Gagal menghapus grup. Coba lagi sebentar ya.',
                     ),
+                    isError: true,
                   );
                 }
               }

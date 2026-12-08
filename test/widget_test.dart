@@ -10,6 +10,7 @@ import 'package:smart_split_bill/core/widgets/app_components.dart';
 import 'package:smart_split_bill/features/settings/cubit/app_settings_cubit.dart';
 import 'package:smart_split_bill/features/settings/presentation/legal_document_screen.dart';
 import 'package:smart_split_bill/features/settlement/presentation/code_showcase_screen.dart';
+import 'package:smart_split_bill/features/settlement/presentation/notification_center_screen.dart';
 import 'package:smart_split_bill/features/split_bill/cubit/bill_split_cubit.dart';
 import 'package:smart_split_bill/features/split_bill/cubit/bill_state.dart';
 import 'package:smart_split_bill/models/erd_models.dart';
@@ -730,6 +731,161 @@ void main() {
           200,
         );
         expect(find.textContaining('Bukan Lembaga Keuangan'), findsOneWidget);
+      },
+    );
+  });
+
+  group('Upgrade UI/UX (v0.10.0)', () {
+    test(
+      'BillSplitCubit.selectAllMembersForAllItems & restoreDraftItem menjaga selisih Rp 0',
+      () async {
+        final cubit = BillSplitCubit(
+          apiRepository: OpenSourceApiRepository(),
+          settlementRepository: BillSettlementRepository(),
+        );
+        cubit.initializeDraft(members: members);
+        cubit.updateHeaderAndCharges(title: 'Makan Siang Tim');
+        cubit.addDraftItem(name: 'Nasi Goreng', qty: 1, unitPriceOrigin: 30000);
+        cubit.addDraftItem(name: 'Es Teh', qty: 2, unitPriceOrigin: 8000);
+
+        var loaded = cubit.state as BillLoaded;
+        final firstItem = loaded.items.first;
+
+        // Kosongkan penanggung pada item pertama lalu uji unassignedItemCount
+        for (final m in members) {
+          cubit.toggleMemberOnItem(itemId: firstItem.id, memberUid: m.uid);
+        }
+        loaded = cubit.state as BillLoaded;
+        expect(loaded.unassignedItemCount, 1);
+        expect(loaded.allItemsSplitEqually, isFalse);
+
+        // Bagi Rata Semua -> semua item memilih seluruh anggota & selisih Rp 0
+        cubit.selectAllMembersForAllItems();
+        loaded = cubit.state as BillLoaded;
+        expect(loaded.unassignedItemCount, 0);
+        expect(loaded.allItemsSplitEqually, isTrue);
+        expect(loaded.roundingDifferenceIdr, 0);
+
+        // Hapus item pertama lalu pulihkan (Undo) pada indeks semula
+        final removed = loaded.items.first;
+        cubit.removeDraftItem(removed.id);
+        expect((cubit.state as BillLoaded).items.length, 1);
+
+        cubit.restoreDraftItem(removed, atIndex: 0);
+        loaded = cubit.state as BillLoaded;
+        expect(loaded.items.length, 2);
+        expect(loaded.items.first.id, removed.id);
+        expect(loaded.roundingDifferenceIdr, 0);
+        await cubit.close();
+      },
+    );
+
+    test(
+      'NotificationCenterScreen.groupByDateSection mengelompokkan Hari Ini, Kemarin, Sebelumnya',
+      () {
+        final refNow = DateTime(2026, 12, 8, 19, 0);
+        final list = [
+          AppNotification(
+            notifId: 'n1',
+            receiverUid: 'u1',
+            senderUid: 'u2',
+            groupId: 'g1',
+            billId: 'b1',
+            type: NotifType.newBill,
+            message: 'Hari ini',
+            isRead: false,
+            createdAt: DateTime(2026, 12, 8, 10, 30),
+          ),
+          AppNotification(
+            notifId: 'n2',
+            receiverUid: 'u1',
+            senderUid: 'u2',
+            groupId: 'g1',
+            billId: 'b2',
+            type: NotifType.verified,
+            message: 'Kemarin',
+            isRead: true,
+            createdAt: DateTime(2026, 12, 7, 14, 0),
+          ),
+          AppNotification(
+            notifId: 'n3',
+            receiverUid: 'u1',
+            senderUid: 'u2',
+            groupId: 'g1',
+            billId: 'b3',
+            type: NotifType.reminder,
+            message: 'Minggu lalu',
+            isRead: true,
+            createdAt: DateTime(2026, 12, 1, 9, 0),
+          ),
+        ];
+
+        final sections = NotificationCenterScreen.groupByDateSection(
+          list,
+          now: refNow,
+        );
+        expect(sections.map((s) => s.label).toList(), [
+          'Hari Ini',
+          'Kemarin',
+          'Sebelumnya',
+        ]);
+        expect(sections[0].items.single.notifId, 'n1');
+        expect(sections[1].items.single.notifId, 'n2');
+        expect(sections[2].items.single.notifId, 'n3');
+      },
+    );
+
+    testWidgets(
+      'AvatarStack, CircularProgressRing & AppFeedback render mulus di Mode Gelap',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            darkTheme: AppTheme.darkTheme,
+            themeMode: ThemeMode.dark,
+            scrollBehavior: const AppScrollBehavior(),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => Column(
+                  children: [
+                    const AvatarStack(
+                      maxVisible: 3,
+                      items: [
+                        AvatarStackItem(initials: 'AP', photoUrl: ''),
+                        AvatarStackItem(initials: 'BS', photoUrl: ''),
+                        AvatarStackItem(initials: 'CL', photoUrl: ''),
+                        AvatarStackItem(initials: 'DR', photoUrl: ''),
+                        AvatarStackItem(initials: 'EF', photoUrl: ''),
+                      ],
+                    ),
+                    const CircularProgressRing(
+                      progress: 0.75,
+                      centerText: '3/4',
+                    ),
+                    ElevatedButton(
+                      onPressed: () => AppFeedback.showSnackBar(
+                        context,
+                        'Item dihapus.',
+                        actionLabel: 'Urungkan',
+                        onAction: () {},
+                      ),
+                      child: const Text('Trigger'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('+2'), findsOneWidget);
+        expect(find.text('3/4'), findsOneWidget);
+
+        await tester.tap(find.text('Trigger'));
+        await tester.pumpAndSettle();
+        expect(find.text('Item dihapus.'), findsOneWidget);
+        expect(find.text('Urungkan'), findsOneWidget);
       },
     );
   });

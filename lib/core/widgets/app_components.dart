@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../theme/app_theme.dart';
@@ -8,6 +9,88 @@ import '../theme/app_theme.dart';
 // BAGITIGAKAN CORE UI COMPONENTS — "WARM PAPER UTILITY"
 // Komponen bersih, terukur, minim ornamen, dan konsisten di seluruh layar.
 // ============================================================================
+
+/// ScrollBehavior global agar horizontal list (chip filter, mata uang, kartu
+/// Perlu Perhatian) bisa di-drag dengan mouse & trackpad di Web/Windows.
+class AppScrollBehavior extends MaterialScrollBehavior {
+  const AppScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => const {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.unknown,
+      };
+}
+
+/// Helper SnackBar terpusat dengan warna adaptif Light/Dark, ikon semantik,
+/// dan dukungan tombol aksi (misalnya Urungkan / Undo).
+class AppFeedback {
+  static void showSnackBar(
+    BuildContext context,
+    String message, {
+    bool isError = false,
+    bool isNeutral = false,
+    String? actionLabel,
+    VoidCallback? onAction,
+    Duration duration = const Duration(seconds: 3),
+  }) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    final c = context.colors;
+    final Color bgColor = isError
+        ? c.statusRejected
+        : (isNeutral
+            ? (context.isDark ? c.surfaceSubtle : c.ink)
+            : c.primaryButton);
+    final Color fgColor =
+        isNeutral && context.isDark ? c.ink : Colors.white;
+    final IconData icon = isError
+        ? Icons.error_outline_rounded
+        : (isNeutral
+            ? Icons.info_outline_rounded
+            : Icons.check_circle_outline_rounded);
+
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        duration: duration,
+        backgroundColor: bgColor,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        content: Row(
+          children: [
+            Icon(icon, size: 18, color: fgColor),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                style: TextStyle(
+                  color: fgColor,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+        action: (actionLabel != null && onAction != null)
+            ? SnackBarAction(
+                label: actionLabel,
+                textColor: isNeutral && context.isDark
+                    ? c.primary
+                    : const Color(0xFFBDF2D9),
+                onPressed: onAction,
+              )
+            : null,
+      ),
+    );
+  }
+}
 
 /// Helper breakpoint responsif agar layout penuh & proporsional di Windows/Web
 /// sekaligus tetap nyaman di layar HP.
@@ -24,6 +107,10 @@ class ResponsiveLayout {
     if (w >= 900) return 28;
     return 18;
   }
+
+  /// Faktor skala tinggi kartu yang aman terhadap pengaturan ukuran teks OS.
+  static double cardTextScale(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.35);
 }
 
 /// Ikon pemindai struk berbasis vektor (CustomPaint) — tidak bergantung pada
@@ -573,6 +660,96 @@ class UserAvatar extends StatelessWidget {
   }
 }
 
+/// Data ringkas item untuk [AvatarStack].
+class AvatarStackItem {
+  final String initials;
+  final String photoUrl;
+  final String? tooltip;
+
+  const AvatarStackItem({
+    required this.initials,
+    required this.photoUrl,
+    this.tooltip,
+  });
+}
+
+/// Tumpukan avatar melingkar rapi dengan batas maksimum & indikator `+N`.
+class AvatarStack extends StatelessWidget {
+  final List<AvatarStackItem> items;
+  final int maxVisible;
+  final double radius;
+
+  const AvatarStack({
+    super.key,
+    required this.items,
+    this.maxVisible = 4,
+    this.radius = 14,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    final c = context.colors;
+    final visible = items.take(maxVisible).toList();
+    final extraCount = items.length - visible.length;
+    final double diameter = radius * 2;
+    final double overlap = radius * 0.65;
+    final int totalSlots = visible.length + (extraCount > 0 ? 1 : 0);
+    final double totalWidth =
+        diameter + math.max(0, totalSlots - 1) * (diameter - overlap);
+
+    return SizedBox(
+      width: totalWidth,
+      height: diameter + 2,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (int i = 0; i < visible.length; i++)
+            Positioned(
+              left: i * (diameter - overlap),
+              top: 1,
+              child: Container(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: c.surface, width: 1.8),
+                ),
+                child: UserAvatar(
+                  initials: visible[i].initials,
+                  photoUrl: visible[i].photoUrl,
+                  radius: radius - 1,
+                  fontSize: (radius - 1) * 0.68,
+                ),
+              ),
+            ),
+          if (extraCount > 0)
+            Positioned(
+              left: visible.length * (diameter - overlap),
+              top: 1,
+              child: Container(
+                width: diameter,
+                height: diameter,
+                decoration: BoxDecoration(
+                  color: c.sageWash,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: c.surface, width: 1.8),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  '+$extraCount',
+                  style: TextStyle(
+                    fontSize: radius * 0.62,
+                    fontWeight: FontWeight.w700,
+                    color: c.primary,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Garis perforasi tipis — digunakan khusus pada rincian struk/tagihan.
 class DashedDivider extends StatelessWidget {
   final Color? color;
@@ -636,14 +813,21 @@ class CircularProgressRing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final targetProgress = progress.clamp(0.0, 1.0);
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(
-        painter: _ThinRingPainter(
-          progress: progress.clamp(0.0, 1.0),
-          color: color ?? c.primary,
-          trackColor: trackColor ?? c.surfaceSubtle,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(end: targetProgress),
+        duration: const Duration(milliseconds: 450),
+        curve: Curves.easeOutCubic,
+        builder: (context, animatedProgress, child) => CustomPaint(
+          painter: _ThinRingPainter(
+            progress: animatedProgress,
+            color: color ?? c.primary,
+            trackColor: trackColor ?? c.surfaceSubtle,
+          ),
+          child: child,
         ),
         child: Center(
           child: Text(

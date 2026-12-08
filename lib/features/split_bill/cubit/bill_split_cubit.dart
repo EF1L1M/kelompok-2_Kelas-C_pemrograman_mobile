@@ -98,6 +98,8 @@ class BillSplitCubit extends Cubit<BillState> {
   }
 
   /// Pindai Foto Struk Nyata (kamera / galeri) -> AI Gemini / OCR on-device
+  Uint8List? _scannedReceiptBytes;
+
   Future<void> scanReceiptImage(
     Uint8List imageBytes, {
     bool allowAi = true,
@@ -116,6 +118,9 @@ class BillSplitCubit extends Cubit<BillState> {
       imageBytes,
       allowAi: allowAi,
     );
+    if (result is ApiSuccess<ParsedReceiptDraft>) {
+      _scannedReceiptBytes = imageBytes;
+    }
     await _applyParsedReceipt(result, currentLoaded, isDemo: false);
   }
 
@@ -126,6 +131,9 @@ class BillSplitCubit extends Cubit<BillState> {
 
     emit(const BillLoading('Memuat contoh struk...'));
     final result = await _apiRepository.loadDemoReceipt(preset);
+    if (result is ApiSuccess<ParsedReceiptDraft>) {
+      _scannedReceiptBytes = null;
+    }
     await _applyParsedReceipt(result, currentLoaded, isDemo: true);
   }
 
@@ -428,6 +436,62 @@ class BillSplitCubit extends Cubit<BillState> {
     );
   }
 
+  /// Pulihkan item yang baru saja dihapus (mendukung Undo SnackBar).
+  void restoreDraftItem(DraftBillItem item, {int? atIndex}) {
+    final current = state is BillLoaded ? state as BillLoaded : null;
+    if (current == null) return;
+    if (current.items.any((existing) => existing.id == item.id)) return;
+
+    final updatedItems = List<DraftBillItem>.from(current.items);
+    final insertAt = atIndex == null
+        ? updatedItems.length
+        : atIndex.clamp(0, updatedItems.length);
+    updatedItems.insert(insertAt, item);
+
+    _recalculateAndEmit(
+      title: current.title,
+      currencyCode: current.currencyCode,
+      exchangeRate: current.exchangeRate,
+      rateDate: current.rateDate,
+      rateSourceInfo: current.rateSourceInfo,
+      items: updatedItems,
+      taxOrigin: current.taxOrigin,
+      serviceOrigin: current.serviceOrigin,
+      discountOrigin: current.discountOrigin,
+      groupMembers: current.groupMembers,
+      ocrIsolateBadge: current.ocrIsolateBadge,
+    );
+  }
+
+  /// Pilih semua anggota untuk seluruh item sekaligus (Bagi Rata Semua).
+  void selectAllMembersForAllItems() {
+    final current = state is BillLoaded ? state as BillLoaded : null;
+    if (current == null || current.items.isEmpty) return;
+
+    final allUids = current.groupMembers.map((m) => m.uid).toSet();
+    final updatedItems = current.items
+        .map(
+          (item) => item.copyWith(
+            assignedMemberUids: Set<String>.from(allUids),
+          ),
+        )
+        .toList();
+
+    _recalculateAndEmit(
+      title: current.title,
+      currencyCode: current.currencyCode,
+      exchangeRate: current.exchangeRate,
+      rateDate: current.rateDate,
+      rateSourceInfo: current.rateSourceInfo,
+      items: updatedItems,
+      taxOrigin: current.taxOrigin,
+      serviceOrigin: current.serviceOrigin,
+      discountOrigin: current.discountOrigin,
+      groupMembers: current.groupMembers,
+      ocrIsolateBadge: current.ocrIsolateBadge,
+    );
+  }
+
   /// Toggle centang anggota pada item tertentu -> Kalkulasi split langsung
   /// berubah seketika secara reaktif (FR-04 & Bukti Demo Tabel 1.3)
   void toggleMemberOnItem({
@@ -619,6 +683,7 @@ class BillSplitCubit extends Cubit<BillState> {
         discountIdr: effectiveDiscountIdr,
         grandTotalIdr: grandTotalIdr,
         ocrIsolateBadge: ocrIsolateBadge,
+        scannedReceiptBytes: _scannedReceiptBytes,
       ),
     );
   }

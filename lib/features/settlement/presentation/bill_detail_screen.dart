@@ -82,14 +82,10 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
       child: BlocConsumer<SettlementCubit, SettlementViewState>(
         listener: (context, state) {
           if (state.actionMessage != null) {
-            final palette = context.colors;
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(state.actionMessage!),
-                backgroundColor: state.isError
-                    ? palette.statusRejected
-                    : palette.primaryButton,
-              ),
+            AppFeedback.showSnackBar(
+              context,
+              state.actionMessage!,
+              isError: state.isError,
             );
           }
         },
@@ -487,7 +483,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Item ${part.itemsSubtotalIdr.toRupiah()} + Pajak ${part.taxShareIdr.toRupiah()} + Layanan ${part.serviceShareIdr.toRupiah()} - Diskon ${part.discountShareIdr.toRupiah()}',
+            _formatParticipantBreakdown(part),
             style: TextStyle(fontSize: 12, color: c.mutedInk),
           ),
           if (detail.creator.paymentInfo.trim().isNotEmpty &&
@@ -576,11 +572,24 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                     ),
                     const SizedBox(height: 10),
                   ],
-                  ElevatedButton(
+                  ElevatedButton.icon(
+                    onPressed: () => _showQuickPaySheet(
+                      context,
+                      detail: detail,
+                      myParticipant: myParticipant,
+                    ),
+                    icon: const Icon(Icons.payments_outlined, size: 18),
+                    label: Text(
+                      'Bayar Tagihan Ini (${part.outstandingIdr.toRupiah()})',
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  TextButton(
                     onPressed: () =>
                         context.push('/groups/${widget.groupId}/debts'),
-                    child: Text(
-                      'Bayar ke ${detail.creator.fullName} (Lunas / Sebagian)',
+                    child: const Text(
+                      'Bayar gabungan / lihat riwayat di Utang Bareng',
+                      style: TextStyle(fontSize: 12.5),
                     ),
                   ),
                 ],
@@ -1207,6 +1216,279 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     );
   }
 
+  String _formatParticipantBreakdown(BillParticipantModel part) {
+    final parts = <String>['Item ${part.itemsSubtotalIdr.toRupiah()}'];
+    if (part.taxShareIdr > 0) {
+      parts.add('+Pajak ${part.taxShareIdr.toRupiah()}');
+    }
+    if (part.serviceShareIdr > 0) {
+      parts.add('+Layanan ${part.serviceShareIdr.toRupiah()}');
+    }
+    if (part.discountShareIdr > 0) {
+      parts.add('-Diskon ${part.discountShareIdr.toRupiah()}');
+    }
+    return parts.join(' · ');
+  }
+
+  Future<void> _showQuickPaySheet(
+    BuildContext context, {
+    required RichBillDetail detail,
+    required ParticipantWithProfile myParticipant,
+  }) async {
+    const methods = [
+      'Transfer Bank',
+      'QRIS',
+      'GoPay / OVO / DANA',
+      'Tunai',
+    ];
+    final debtRepo = context.read<DebtLedgerRepository>();
+    final part = myParticipant.participant;
+    final defaultAmount = part.outstandingIdr.roundToDouble();
+    final amountCtrl =
+        TextEditingController(text: defaultAmount.toStringAsFixed(0));
+    final noteCtrl = TextEditingController(text: detail.bill.title);
+    String selectedMethod = methods.first;
+    String? errorText;
+    bool submitting = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (sheetCtx, setSheet) {
+          final sc = sheetCtx.colors;
+          final parsed =
+              double.tryParse(amountCtrl.text.replaceAll(RegExp(r'\D'), '')) ??
+                  0;
+
+          Future<void> submit() async {
+            if (parsed <= 0) {
+              setSheet(() => errorText = 'Masukkan nominal lebih dari Rp 0.');
+              return;
+            }
+            setSheet(() {
+              submitting = true;
+              errorText = null;
+            });
+            try {
+              await debtRepo.submitPayment(
+                groupId: widget.groupId,
+                payerUid: myParticipant.user.uid,
+                payeeUid: detail.bill.creatorUid,
+                amountIdr: parsed,
+                method: selectedMethod,
+                note: noteCtrl.text.trim(),
+              );
+              if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+              if (context.mounted) {
+                AppHaptics.medium();
+                AppFeedback.showSnackBar(
+                  context,
+                  'Pembayaran ${parsed.toRupiah()} terkirim. Menunggu dicek ${detail.creator.fullName}.',
+                );
+              }
+            } catch (e) {
+              setSheet(() {
+                submitting = false;
+                errorText = AppAuthException.friendlyMessage(
+                  e,
+                  fallback:
+                      'Gagal mengirim konfirmasi pembayaran. Coba lagi sebentar ya.',
+                );
+              });
+            }
+          }
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              12,
+              20,
+              22 + MediaQuery.of(sheetCtx).viewInsets.bottom,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: sc.border,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Bayar ke ${detail.creator.fullName}',
+                    style: TextStyle(
+                      fontSize: 17.5,
+                      fontWeight: FontWeight.w700,
+                      color: sc.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Sisa bagianmu di "${detail.bill.title}" sebesar ${part.outstandingIdr.toRupiah()}.',
+                    style: TextStyle(fontSize: 12.5, color: sc.mutedInk),
+                  ),
+                  if (detail.creator.paymentInfo.trim().isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: sc.canvas,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: sc.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Rekening / E-Wallet Tujuan',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: sc.mutedInk,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  detail.creator.paymentInfo,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: sc.ink,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Salin rekening',
+                            icon: Icon(
+                              Icons.copy_rounded,
+                              size: 18,
+                              color: sc.primary,
+                            ),
+                            onPressed: () {
+                              AppHaptics.selection();
+                              Clipboard.setData(
+                                ClipboardData(text: detail.creator.paymentInfo),
+                              );
+                              AppFeedback.showSnackBar(
+                                context,
+                                'Info rekening/e-wallet disalin.',
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: amountCtrl,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: InputDecoration(
+                      labelText: 'Nominal dibayar (Rp)',
+                      prefixText: 'Rp ',
+                      errorText: errorText,
+                    ),
+                    onChanged: (_) => setSheet(() => errorText = null),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      ActionChip(
+                        label: Text('Lunas (${defaultAmount.toRupiah()})'),
+                        onPressed: () => setSheet(() {
+                          amountCtrl.text = defaultAmount.toStringAsFixed(0);
+                          errorText = null;
+                        }),
+                      ),
+                      if (defaultAmount >= 2000)
+                        ActionChip(
+                          label: const Text('50%'),
+                          onPressed: () => setSheet(() {
+                            amountCtrl.text = (defaultAmount / 2)
+                                .roundToDouble()
+                                .toStringAsFixed(0);
+                            errorText = null;
+                          }),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Metode Pembayaran',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                      color: sc.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: methods
+                        .map(
+                          (m) => ChoiceChip(
+                            label: Text(m, style: const TextStyle(fontSize: 12)),
+                            selected: selectedMethod == m,
+                            selectedColor: sc.sageWash,
+                            onSelected: (_) =>
+                                setSheet(() => selectedMethod = m),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: noteCtrl,
+                    maxLength: 80,
+                    decoration: const InputDecoration(
+                      labelText: 'Catatan (opsional)',
+                      hintText: 'mis. sudah transfer via QRIS',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: submitting ? null : submit,
+                      child: submitting
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text('Kirim Konfirmasi ${parsed.toRupiah()}'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   void _confirmDeleteBill(
     BuildContext context, {
     required BillModel bill,
@@ -1226,7 +1508,8 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.statusRejected,
+              backgroundColor: ctx.colors.statusRejected,
+              foregroundColor: Colors.white,
             ),
             onPressed: () {
               Navigator.pop(ctx);
@@ -1255,8 +1538,10 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
             requesterUid: requesterUid,
           );
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Tagihan dihapus.')),
+        AppFeedback.showSnackBar(
+          context,
+          'Tagihan dihapus.',
+          isNeutral: true,
         );
         if (context.canPop()) {
           context.pop();
@@ -1266,16 +1551,13 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppAuthException.friendlyMessage(
-                e,
-                fallback: 'Gagal menghapus tagihan. Coba lagi sebentar ya.',
-              ),
-            ),
-            backgroundColor: AppTheme.statusRejected,
+        AppFeedback.showSnackBar(
+          context,
+          AppAuthException.friendlyMessage(
+            e,
+            fallback: 'Gagal menghapus tagihan. Coba lagi sebentar ya.',
           ),
+          isError: true,
         );
       }
     }

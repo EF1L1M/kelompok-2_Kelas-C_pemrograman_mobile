@@ -148,6 +148,215 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
     super.dispose();
   }
 
+  Future<bool> _confirmDiscardIfNeeded(
+    BuildContext context,
+    BillState state,
+  ) async {
+    if (_isSubmitting) return false;
+    if (state is! BillLoaded || !state.hasDraftChanges) return true;
+    final c = context.colors;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Keluar tanpa menyimpan?'),
+        content: Text(
+          widget.editBillId != null
+              ? 'Perubahan pada tagihan ini belum disimpan dan akan dibatalkan.'
+              : 'Draft tagihan (${state.items.length} item) belum disimpan dan akan hilang jika kamu keluar.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Lanjut Edit'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: c.statusRejected,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Keluar'),
+          ),
+        ],
+      ),
+    );
+    return leave == true;
+  }
+
+  Future<void> _handleExit(BuildContext context, BillState state) async {
+    final canLeave = await _confirmDiscardIfNeeded(context, state);
+    if (!canLeave || !context.mounted) return;
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/groups/${widget.groupId}');
+    }
+  }
+
+  Future<void> _submitDraft(
+    BuildContext context,
+    String creatorUid,
+  ) async {
+    setState(() => _isSubmitting = true);
+    try {
+      final saved = await _splitCubit.submitBill(
+        groupId: widget.groupId,
+        creatorUid: creatorUid,
+        existingBillId: widget.editBillId,
+      );
+      if (saved != null && context.mounted) {
+        AppHaptics.medium();
+        AppFeedback.showSnackBar(
+          context,
+          'Tagihan "${saved.title}" berhasil disimpan.',
+        );
+        context.pushReplacement(
+          '/groups/${widget.groupId}/bills/${saved.billId}',
+        );
+        return;
+      }
+    } catch (e) {
+      if (context.mounted) {
+        AppFeedback.showSnackBar(
+          context,
+          AppAuthException.friendlyMessage(
+            e,
+            fallback:
+                'Gagal menyimpan tagihan. Periksa koneksimu lalu coba lagi ya.',
+          ),
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Widget _buildSubmitButton(
+    BuildContext context,
+    BillLoaded state,
+    String creatorUid, {
+    bool compactLabel = false,
+  }) {
+    final bool hasTitle = state.title.trim().isNotEmpty;
+    final bool canSubmit = hasTitle &&
+        state.allItemsAssigned &&
+        state.grandTotalIdr > 0 &&
+        !_isSubmitting;
+    final String label = _isSubmitting
+        ? 'Menyimpan...'
+        : !hasTitle
+            ? (compactLabel
+                ? 'Isi Judul Dulu'
+                : 'Isi Nama Tempat / Acara Dulu')
+            : state.items.isEmpty
+                ? (compactLabel
+                    ? 'Tambah Item Dulu'
+                    : 'Tambahkan Item Terlebih Dahulu')
+                : !state.allItemsAssigned
+                    ? (compactLabel
+                        ? 'Pilih Anggota (${state.unassignedItemCount})'
+                        : 'Pilih Anggota di Setiap Item Dulu')
+                    : state.grandTotalIdr <= 0
+                        ? 'Total Harus > Rp 0'
+                        : (compactLabel
+                            ? 'Simpan & Bagikan'
+                            : 'Simpan & Bagikan (${state.grandTotalIdr.toRupiah()})');
+
+    return ElevatedButton.icon(
+      onPressed: canSubmit ? () => _submitDraft(context, creatorUid) : null,
+      icon: _isSubmitting
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+              ),
+            )
+          : const Icon(Icons.check_circle_outline_rounded, size: 19),
+      label: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+
+  Widget _buildMobileStickyBottomBar(
+    BuildContext context,
+    BillLoaded state,
+    String creatorUid,
+  ) {
+    final c = context.colors;
+    final bool isComplete = state.allItemsAssigned && state.grandTotalIdr > 0;
+    final String badgeText = state.items.isEmpty
+        ? 'Belum ada item'
+        : isComplete
+            ? 'Selisih Rp 0'
+            : '${state.unassignedItemCount} item belum dipilih';
+
+    return Container(
+      decoration: BoxDecoration(
+        color: c.surface,
+        border: Border(top: BorderSide(color: c.border)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Total Tagihan (${state.items.length} item)',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: c.mutedInk,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          state.grandTotalIdr.toRupiah(),
+                          style: AppTypography.money(
+                            fontSize: 18,
+                            color: c.ink,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  StatusTag(
+                    label: badgeText,
+                    backgroundColor: isComplete ? c.sageWash : c.butterWash,
+                    foregroundColor: isComplete ? c.statusPaid : c.honeyAmber,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: _buildSubmitButton(
+                  context,
+                  state,
+                  creatorUid,
+                  compactLabel: true,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final currentUser = context.watch<AuthCubit>().currentUser;
@@ -165,97 +374,111 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                   _lastSyncedOcrBadge != state.ocrIsolateBadge)) {
             _syncControllersFromState(state);
           } else if (state is BillError) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(state.errorMessage),
-                backgroundColor: AppTheme.statusRejected,
-              ),
+            AppFeedback.showSnackBar(
+              context,
+              state.errorMessage,
+              isError: true,
             );
           }
         },
         builder: (context, state) {
           final c = context.colors;
           final isDesktop = ResponsiveLayout.isDesktop(context);
-          return Scaffold(
-            backgroundColor: c.canvas,
-            appBar: AppBar(
-              backgroundColor: isDesktop ? c.surface : c.canvas,
-              bottom: isDesktop
-                  ? PreferredSize(
-                      preferredSize: const Size.fromHeight(1),
-                      child: Divider(height: 1, color: c.border),
+          final bool blockPop =
+              !_isSubmitting && state is BillLoaded && state.hasDraftChanges;
+          return PopScope(
+            canPop: !blockPop,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) {
+                _handleExit(context, state);
+              }
+            },
+            child: Scaffold(
+              backgroundColor: c.canvas,
+              appBar: AppBar(
+                backgroundColor: isDesktop ? c.surface : c.canvas,
+                bottom: isDesktop
+                    ? PreferredSize(
+                        preferredSize: const Size.fromHeight(1),
+                        child: Divider(height: 1, color: c.border),
+                      )
+                    : null,
+                leading: IconButton(
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  onPressed: () => _handleExit(context, state),
+                ),
+                title: Text(
+                  widget.editBillId != null ? 'Edit Tagihan' : 'Catat Tagihan',
+                ),
+              ),
+              bottomNavigationBar: (!isDesktop && state is BillLoaded && _initError == null)
+                  ? _buildMobileStickyBottomBar(
+                      context,
+                      state,
+                      currentUser.uid,
                     )
                   : null,
-              leading: IconButton(
-                icon: const Icon(Icons.arrow_back_rounded),
-                onPressed: () => context.canPop()
-                    ? context.pop()
-                    : context.go('/groups/${widget.groupId}'),
-              ),
-              title: Text(
-                widget.editBillId != null ? 'Edit Tagihan' : 'Catat Tagihan',
-              ),
-            ),
-            body: _initError != null
-                ? Center(
-                    child: EmptyStateView(
-                      icon: Icons.error_outline_rounded,
-                      title: 'Gagal memuat data',
-                      subtitle: _initError!,
-                      action: ElevatedButton(
-                        onPressed: _loadInitialData,
-                        child: const Text('Coba Lagi'),
+              body: _initError != null
+                  ? Center(
+                      child: EmptyStateView(
+                        icon: Icons.error_outline_rounded,
+                        title: 'Gagal memuat data',
+                        subtitle: _initError!,
+                        action: ElevatedButton(
+                          onPressed: _loadInitialData,
+                          child: const Text('Coba Lagi'),
+                        ),
                       ),
-                    ),
-                  )
-                : switch (state) {
-                    BillInitial() => const Padding(
-                        padding: EdgeInsets.all(18),
-                        child: SkeletonCardList(count: 4, cardHeight: 96),
-                      ),
-                    BillLoading(:final loadingStep) => Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: AppSurfaceCard(
+                    )
+                  : switch (state) {
+                      BillInitial() => const Padding(
+                          padding: EdgeInsets.all(18),
+                          child: SkeletonCardList(count: 4, cardHeight: 96),
+                        ),
+                      BillLoading(:final loadingStep) => Center(
+                          child: Padding(
                             padding: const EdgeInsets.all(24),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                SizedBox(
-                                  width: 24,
-                                  height: 24,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.4,
-                                    color: c.primary,
+                            child: AppSurfaceCard(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  SizedBox(
+                                    width: 24,
+                                    height: 24,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.4,
+                                      color: c.primary,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 16),
-                                Text(
-                                  loadingStep,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 14.5,
-                                    color: c.ink,
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    loadingStep,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 14.5,
+                                      color: c.ink,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    BillError(:final errorMessage) => Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Text(errorMessage),
+                      BillError(:final errorMessage) => Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(errorMessage),
+                          ),
                         ),
-                      ),
-                    BillLoaded() => _buildLoadedContent(
-                        context,
-                        state,
-                        currentUser.uid,
-                      ),
-                  },
+                      BillLoaded() => _buildLoadedContent(
+                          context,
+                          state,
+                          currentUser.uid,
+                        ),
+                    },
+            ),
           );
         },
       ),
@@ -267,84 +490,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
     BillLoaded state,
     String creatorUid,
   ) {
-    final bool hasTitle = state.title.trim().isNotEmpty;
     final bool isDesktop = ResponsiveLayout.isDesktop(context);
-
-    final submitButton = SizedBox(
-      width: double.infinity,
-      child: ElevatedButton.icon(
-        onPressed: (hasTitle &&
-                state.allItemsAssigned &&
-                state.grandTotalIdr > 0 &&
-                !_isSubmitting)
-            ? () async {
-                setState(() => _isSubmitting = true);
-                try {
-                  final saved = await _splitCubit.submitBill(
-                    groupId: widget.groupId,
-                    creatorUid: creatorUid,
-                    existingBillId: widget.editBillId,
-                  );
-                  if (saved != null && context.mounted) {
-                    AppHaptics.medium();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Tagihan "${saved.title}" berhasil disimpan.',
-                        ),
-                        backgroundColor: AppTheme.primaryEmerald,
-                      ),
-                    );
-                    context.pushReplacement(
-                      '/groups/${widget.groupId}/bills/${saved.billId}',
-                    );
-                    return;
-                  }
-                } catch (e) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          AppAuthException.friendlyMessage(
-                            e,
-                            fallback:
-                                'Gagal menyimpan tagihan. Periksa koneksimu lalu coba lagi ya.',
-                          ),
-                        ),
-                        backgroundColor: AppTheme.statusRejected,
-                      ),
-                    );
-                  }
-                } finally {
-                  if (mounted) setState(() => _isSubmitting = false);
-                }
-              }
-            : null,
-        icon: _isSubmitting
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
-              )
-            : const Icon(Icons.check_circle_outline_rounded),
-        label: Text(
-          _isSubmitting
-              ? 'Menyimpan Tagihan...'
-              : !hasTitle
-                  ? 'Isi Nama Tempat / Acara Dulu'
-                  : state.items.isEmpty
-                      ? 'Tambahkan Item Terlebih Dahulu'
-                      : !state.allItemsAssigned
-                          ? 'Pilih Anggota di Setiap Item Dulu'
-                          : state.grandTotalIdr <= 0
-                              ? 'Total Tagihan Harus Lebih dari Rp 0'
-                              : 'Simpan & Bagikan (${state.grandTotalIdr.toRupiah()})',
-        ),
-      ),
-    );
 
     if (isDesktop) {
       final hPad = ResponsiveLayout.horizontalPadding(context);
@@ -385,7 +531,10 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                   children: [
                     _buildScallopedSplitSummary(context, state, creatorUid),
                     const SizedBox(height: 16),
-                    submitButton,
+                    SizedBox(
+                      width: double.infinity,
+                      child: _buildSubmitButton(context, state, creatorUid),
+                    ),
                   ],
                 ),
               ),
@@ -395,9 +544,9 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
       );
     }
 
-    // Layout Android / Mobile asli
+    // Layout Android / Mobile asli (dengan Sticky Bottom Action Bar)
     return ListView(
-      padding: const EdgeInsets.fromLTRB(18, 10, 18, 100),
+      padding: const EdgeInsets.fromLTRB(18, 10, 18, 32),
       children: [
         _buildOcrRibbon(context, state),
         const SizedBox(height: 22),
@@ -414,8 +563,6 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
         _buildChargesSection(context, state),
         const SizedBox(height: 24),
         _buildScallopedSplitSummary(context, state, creatorUid),
-        const SizedBox(height: 20),
-        submitButton,
       ],
     );
   }
@@ -478,12 +625,32 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
               ),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.check_circle_outline_rounded,
-                    size: 16,
-                    color: c.primary,
-                  ),
-                  const SizedBox(width: 8),
+                  if (state.scannedReceiptBytes != null) ...[
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => _showReceiptPhotoDialog(
+                        context,
+                        state.scannedReceiptBytes!,
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.memory(
+                          state.scannedReceiptBytes!,
+                          width: 40,
+                          height: 40,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ] else ...[
+                    Icon(
+                      Icons.check_circle_outline_rounded,
+                      size: 16,
+                      color: c.primary,
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   Expanded(
                     child: Text(
                       state.ocrIsolateBadge!,
@@ -494,6 +661,28 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                       ),
                     ),
                   ),
+                  if (state.scannedReceiptBytes != null) ...[
+                    const SizedBox(width: 6),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: () => _showReceiptPhotoDialog(
+                        context,
+                        state.scannedReceiptBytes!,
+                      ),
+                      icon: const Icon(Icons.zoom_in_rounded, size: 16),
+                      label: const Text(
+                        'Lihat Foto',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -553,6 +742,80 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
         ],
       ),
     );
+  }
+
+  /// Dialog pratinjau foto struk yang baru dipindai dengan dukungan zoom/geser
+  /// agar pengguna mudah mencocokkan angka hasil OCR dengan struk asli.
+  void _showReceiptPhotoDialog(BuildContext context, Uint8List imageBytes) {
+    final c = context.colors;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: c.surface,
+        insetPadding: const EdgeInsets.all(16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560, maxHeight: 680),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+                child: Row(
+                  children: [
+                    Icon(Icons.receipt_long_outlined, size: 19, color: c.primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Foto Struk Asli',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                              color: c.ink,
+                            ),
+                          ),
+                          Text(
+                            'Cubit atau scroll untuk memperbesar angka.',
+                            style: TextStyle(fontSize: 11.5, color: c.mutedInk),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Tutup',
+                      onPressed: () => Navigator.pop(ctx),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+              ),
+              Divider(height: 1, color: c.border),
+              Flexible(
+                child: ClipRRect(
+                  borderRadius: const BorderRadius.vertical(
+                    bottom: Radius.circular(18),
+                  ),
+                  child: InteractiveViewer(
+                    minScale: 0.8,
+                    maxScale: 5.0,
+                    child: Image.memory(
+                      imageBytes,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (!mounted || preset == null) return;
+    await _splitCubit.loadDemoReceipt(preset);
   }
 
   /// Bottom sheet khusus contoh struk (demo) tanpa menghalangi gestur klik
@@ -673,13 +936,10 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
       final Uint8List bytes = await photo.readAsBytes();
       if (!mounted) return;
       if (bytes.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text(
-              'Foto yang dipilih kosong. Coba ambil ulang atau pilih foto lain.',
-            ),
-            backgroundColor: context.colors.statusRejected,
-          ),
+        AppFeedback.showSnackBar(
+          context,
+          'Foto yang dipilih kosong. Coba ambil ulang atau pilih foto lain.',
+          isError: true,
         );
         return;
       }
@@ -701,27 +961,19 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
         _ =>
           'Tidak bisa membuka $label (${e.code}). Pastikan izin akses sudah diberikan.',
       };
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(msg),
-          backgroundColor: context.colors.statusRejected,
-        ),
-      );
+      AppFeedback.showSnackBar(context, msg, isError: true);
     } catch (e) {
       debugPrint('captureAndScanReceipt error: $e');
       if (!mounted) return;
       final label = source == ImageSource.camera ? 'kamera' : 'galeri';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            AppAuthException.friendlyMessage(
-              e,
-              fallback:
-                  'Tidak bisa membuka $label. Pastikan izin akses sudah diberikan ya.',
-            ),
-          ),
-          backgroundColor: context.colors.statusRejected,
+      AppFeedback.showSnackBar(
+        context,
+        AppAuthException.friendlyMessage(
+          e,
+          fallback:
+              'Tidak bisa membuka $label. Pastikan izin akses sudah diberikan ya.',
         ),
+        isError: true,
       );
     } finally {
       if (mounted) setState(() => _isPickingImage = false);
@@ -851,17 +1103,41 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
         SectionHeader(
           title: 'Siapa Pesan Apa?',
           subtitle: 'Ketuk nama teman pada tiap item.',
-          trailing: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 38),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-            ),
-            onPressed: () {
-              AppHaptics.selection();
-              _showAddOrEditItemDialog(context, state);
-            },
-            icon: const Icon(Icons.add_rounded, size: 17),
-            label: const Text('Tambah Item'),
+          trailing: Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              if (state.items.isNotEmpty && !state.allItemsSplitEqually)
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 38),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  onPressed: () {
+                    AppHaptics.selection();
+                    _splitCubit.selectAllMembersForAllItems();
+                    AppFeedback.showSnackBar(
+                      context,
+                      'Semua item dibagi rata ke seluruh anggota.',
+                      isNeutral: true,
+                    );
+                  },
+                  icon: const Icon(Icons.done_all_rounded, size: 16),
+                  label: const Text('Bagi Rata'),
+                ),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 38),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                onPressed: () {
+                  AppHaptics.selection();
+                  _showAddOrEditItemDialog(context, state);
+                },
+                icon: const Icon(Icons.add_rounded, size: 17),
+                label: const Text('Tambah Item'),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 12),
@@ -960,7 +1236,22 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                           ),
                           onPressed: () {
                             AppHaptics.light();
+                            final removedItem = item;
+                            final removedIndex = idx;
                             _splitCubit.removeDraftItem(item.id);
+                            AppFeedback.showSnackBar(
+                              context,
+                              'Item "${removedItem.name}" dihapus.',
+                              isNeutral: true,
+                              duration: const Duration(seconds: 4),
+                              actionLabel: 'Urungkan',
+                              onAction: () {
+                                _splitCubit.restoreDraftItem(
+                                  removedItem,
+                                  atIndex: removedIndex,
+                                );
+                              },
+                            );
                           },
                         ),
                       ],
@@ -1088,6 +1379,28 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                 final val = state.currencyCode == 'IDR'
                     ? (subtotalOrigin * 0.10).roundToDouble()
                     : double.parse((subtotalOrigin * 0.10).toStringAsFixed(2));
+                _taxCtrl.text = val.toStringAsFixed(
+                  state.currencyCode == 'IDR' ? 0 : 2,
+                );
+                _splitCubit.updateHeaderAndCharges(taxOrigin: val);
+              },
+            ),
+            ActionChip(
+              backgroundColor: c.surface,
+              side: BorderSide(color: c.border),
+              label: Text(
+                'PPN 11%',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: c.ink,
+                ),
+              ),
+              onPressed: () {
+                AppHaptics.selection();
+                final val = state.currencyCode == 'IDR'
+                    ? (subtotalOrigin * 0.11).roundToDouble()
+                    : double.parse((subtotalOrigin * 0.11).toStringAsFixed(2));
                 _taxCtrl.text = val.toStringAsFixed(
                   state.currencyCode == 'IDR' ? 0 : 2,
                 );
@@ -1374,7 +1687,9 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
     );
     final priceCtrl = TextEditingController(
       text: existingItem != null
-          ? existingItem.unitPriceOrigin.toString()
+          ? existingItem.unitPriceOrigin.toStringAsFixed(
+              state.currencyCode == 'IDR' ? 0 : 2,
+            )
           : '',
     );
 
@@ -1382,90 +1697,166 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
 
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(existingItem == null ? 'Tambah Item' : 'Edit Item'),
-        content: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                controller: nameCtrl,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(labelText: 'Nama Item'),
-                validator: (v) {
-                  if (v == null || v.trim().isEmpty) {
-                    return 'Nama item wajib diisi.';
-                  }
-                  return null;
-                },
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final c = ctx.colors;
+          int currentQty() => int.tryParse(qtyCtrl.text.trim()) ?? 1;
+
+          void stepQty(int delta) {
+            final next = (currentQty() + delta).clamp(1, 999);
+            qtyCtrl.text = '$next';
+            setDialogState(() {});
+          }
+
+          bool saveItem({required bool closeAfter}) {
+            if (!(formKey.currentState?.validate() ?? false)) return false;
+            final name = nameCtrl.text.trim();
+            final qty = int.parse(qtyCtrl.text.trim());
+            final price = double.parse(
+              priceCtrl.text.trim().replaceAll(',', '.'),
+            );
+            if (existingItem == null) {
+              _splitCubit.addDraftItem(
+                name: name,
+                qty: qty,
+                unitPriceOrigin: price,
+              );
+            } else {
+              _splitCubit.updateDraftItem(
+                itemId: existingItem.id,
+                name: name,
+                qty: qty,
+                unitPriceOrigin: price,
+              );
+            }
+            AppHaptics.selection();
+            if (closeAfter) {
+              Navigator.pop(ctx);
+            } else {
+              nameCtrl.clear();
+              qtyCtrl.text = '1';
+              priceCtrl.clear();
+              setDialogState(() {});
+              AppFeedback.showSnackBar(
+                context,
+                'Item "$name" ditambahkan.',
+              );
+            }
+            return true;
+          }
+
+          return AlertDialog(
+            title: Text(existingItem == null ? 'Tambah Item' : 'Edit Item'),
+            content: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: nameCtrl,
+                    autofocus: existingItem == null,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(labelText: 'Nama Item'),
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) {
+                        return 'Nama item wajib diisi.';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      IconButton(
+                        tooltip: 'Kurangi jumlah',
+                        style: IconButton.styleFrom(
+                          backgroundColor: c.surfaceSubtle,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        onPressed: currentQty() > 1 ? () => stepQty(-1) : null,
+                        icon: const Icon(Icons.remove_rounded, size: 18),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextFormField(
+                          controller: qtyCtrl,
+                          textAlign: TextAlign.center,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'Jumlah'),
+                          onChanged: (_) => setDialogState(() {}),
+                          validator: (v) {
+                            final parsed = int.tryParse((v ?? '').trim());
+                            if (parsed == null || parsed <= 0) {
+                              return 'Minimal 1.';
+                            }
+                            return null;
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        tooltip: 'Tambah jumlah',
+                        style: IconButton.styleFrom(
+                          backgroundColor: c.surfaceSubtle,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        onPressed: () => stepQty(1),
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: priceCtrl,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: 'Harga Satuan (${state.currencyCode})',
+                    ),
+                    onFieldSubmitted: (_) => saveItem(closeAfter: true),
+                    validator: (v) {
+                      final parsed = double.tryParse(
+                        (v ?? '').trim().replaceAll(',', '.'),
+                      );
+                      if (parsed == null || parsed <= 0) {
+                        return 'Harga satuan harus lebih dari 0.';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
               ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: qtyCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Jumlah'),
-                validator: (v) {
-                  final parsed = int.tryParse((v ?? '').trim());
-                  if (parsed == null || parsed <= 0) {
-                    return 'Jumlah minimal 1.';
-                  }
-                  return null;
-                },
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Batal'),
               ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: priceCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(
-                  labelText: 'Harga Satuan (${state.currencyCode})',
+              if (existingItem == null)
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 42),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  onPressed: () => saveItem(closeAfter: false),
+                  child: const Text('+ Tambah Lagi'),
                 ),
-                validator: (v) {
-                  final parsed = double.tryParse(
-                    (v ?? '').trim().replaceAll(',', '.'),
-                  );
-                  if (parsed == null || parsed <= 0) {
-                    return 'Harga satuan harus lebih dari 0.';
-                  }
-                  return null;
-                },
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size(0, 42),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                ),
+                onPressed: () => saveItem(closeAfter: true),
+                child: const Text('Simpan'),
               ),
             ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              if (!(formKey.currentState?.validate() ?? false)) return;
-              final name = nameCtrl.text.trim();
-              final qty = int.parse(qtyCtrl.text.trim());
-              final price = double.parse(
-                priceCtrl.text.trim().replaceAll(',', '.'),
-              );
-              if (existingItem == null) {
-                _splitCubit.addDraftItem(
-                  name: name,
-                  qty: qty,
-                  unitPriceOrigin: price,
-                );
-              } else {
-                _splitCubit.updateDraftItem(
-                  itemId: existingItem.id,
-                  name: name,
-                  qty: qty,
-                  unitPriceOrigin: price,
-                );
-              }
-              Navigator.pop(ctx);
-            },
-            child: const Text('Simpan'),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
