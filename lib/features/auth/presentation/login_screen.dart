@@ -1,9 +1,12 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/firebase/firebase_config.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/form_validator_mixin.dart';
+import '../../../core/widgets/app_components.dart';
+import '../../settings/presentation/theme_toggle_button.dart';
 import '../cubit/auth_cubit.dart';
 import '../cubit/auth_state.dart';
 
@@ -18,10 +21,23 @@ class _LoginScreenState extends State<LoginScreen> with FormValidatorMixin {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  late final TapGestureRecognizer _termsTap;
+  late final TapGestureRecognizer _privacyTap;
   bool _obscurePassword = true;
 
   @override
+  void initState() {
+    super.initState();
+    _termsTap = TapGestureRecognizer()
+      ..onTap = () => context.push('/legal/terms');
+    _privacyTap = TapGestureRecognizer()
+      ..onTap = () => context.push('/legal/privacy');
+  }
+
+  @override
   void dispose() {
+    _termsTap.dispose();
+    _privacyTap.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -30,6 +46,7 @@ class _LoginScreenState extends State<LoginScreen> with FormValidatorMixin {
   void _submitLogin() {
     if (_formKey.currentState?.validate() ?? false) {
       FocusScope.of(context).unfocus();
+      AppHaptics.light();
       context.read<AuthCubit>().signInWithEmail(
             email: _emailController.text,
             password: _passwordController.text,
@@ -44,16 +61,16 @@ class _LoginScreenState extends State<LoginScreen> with FormValidatorMixin {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Reset Kata Sandi'),
+        title: const Text('Atur Ulang Kata Sandi'),
         content: Form(
           key: resetFormKey,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Masukkan email yang terdaftar di Patungin untuk menerima tautan pengaturan ulang kata sandi.',
-                style: TextStyle(fontSize: 13, color: Color(0xFF475569)),
+              Text(
+                'Masukkan email terdaftar untuk menerima tautan atur ulang kata sandi.',
+                style: TextStyle(fontSize: 13.5, color: ctx.colors.mutedInk),
               ),
               const SizedBox(height: 14),
               TextFormField(
@@ -62,7 +79,7 @@ class _LoginScreenState extends State<LoginScreen> with FormValidatorMixin {
                 validator: validateEmail,
                 decoration: const InputDecoration(
                   labelText: 'Alamat Email',
-                  prefixIcon: Icon(Icons.email_outlined),
+                  hintText: 'nama@email.com',
                 ),
               ),
             ],
@@ -78,20 +95,18 @@ class _LoginScreenState extends State<LoginScreen> with FormValidatorMixin {
               if (!(resetFormKey.currentState?.validate() ?? false)) return;
               final email = resetCtrl.text.trim();
               Navigator.pop(ctx);
-              final err = await context
-                  .read<AuthCubit>()
-                  .sendPasswordResetEmail(email);
+              final err =
+                  await context.read<AuthCubit>().sendPasswordResetEmail(email);
               if (!mounted) return;
+              final c = context.colors;
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(
                     err ??
-                        'Tautan reset kata sandi telah dikirim ke $email (cek log Auth Emulator jika menggunakan emulator lokal).',
+                        'Tautan atur ulang kata sandi dikirim ke $email. Cek Kotak Masuk atau folder Spam.',
                   ),
-                  backgroundColor: err != null
-                      ? AppTheme.statusRejected
-                      : AppTheme.primaryEmerald,
-                  behavior: SnackBarBehavior.floating,
+                  backgroundColor:
+                      err != null ? c.statusRejected : c.primaryButton,
                 ),
               );
             },
@@ -104,17 +119,19 @@ class _LoginScreenState extends State<LoginScreen> with FormValidatorMixin {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return BlocConsumer<AuthCubit, AuthState>(
       listener: (context, state) {
         switch (state) {
           case AuthAuthenticated():
             context.go('/home');
+          case AuthEmailUnverified():
+            context.go('/verify-email');
           case AuthError(:final message):
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(message),
-                backgroundColor: AppTheme.statusRejected,
-                behavior: SnackBarBehavior.floating,
+                backgroundColor: context.colors.statusRejected,
               ),
             );
           default:
@@ -125,209 +142,267 @@ class _LoginScreenState extends State<LoginScreen> with FormValidatorMixin {
         final isLoading = state is AuthLoading;
 
         return Scaffold(
-          body: SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 440),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
+          backgroundColor: c.canvas,
+          body: DesktopAuthSplitShell(
+            formChild: SafeArea(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 28,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 400),
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: AppTheme.primaryEmerald
-                                  .withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: const Icon(
-                              Icons.receipt_long_rounded,
-                              color: AppTheme.primaryEmerald,
-                              size: 32,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Patungin',
-                                  style: TextStyle(
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppTheme.darkSlate,
-                                  ),
-                                ),
-                                Text(
-                                  'Kelola patungan grup & pelunasan tagihan dengan mudah',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: Color(0xFF64748B),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 28),
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(22),
-                          child: Form(
-                            key: _formKey,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                const Text(
-                                  'Masuk ke Akun Anda',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                const Text(
-                                  'Gunakan email dan kata sandi yang sudah terdaftar.',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: Color(0xFF64748B),
-                                  ),
-                                ),
-                                const SizedBox(height: 20),
-                                TextFormField(
-                                  controller: _emailController,
-                                  keyboardType: TextInputType.emailAddress,
-                                  textInputAction: TextInputAction.next,
-                                  autofillHints: const [AutofillHints.email],
-                                  validator: validateEmail,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Alamat Email',
-                                    hintText: 'contoh@email.com',
-                                    prefixIcon: Icon(Icons.email_outlined),
-                                  ),
-                                ),
-                                const SizedBox(height: 14),
-                                TextFormField(
-                                  controller: _passwordController,
-                                  obscureText: _obscurePassword,
-                                  textInputAction: TextInputAction.done,
-                                  autofillHints: const [AutofillHints.password],
-                                  onFieldSubmitted: (_) => _submitLogin(),
-                                  validator: validatePassword,
-                                  decoration: InputDecoration(
-                                    labelText: 'Kata Sandi',
-                                    prefixIcon: const Icon(Icons.lock_outline),
-                                    suffixIcon: IconButton(
-                                      icon: Icon(
-                                        _obscurePassword
-                                            ? Icons.visibility_off_outlined
-                                            : Icons.visibility_outlined,
-                                      ),
-                                      onPressed: () => setState(
-                                        () => _obscurePassword =
-                                            !_obscurePassword,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: TextButton(
-                                    onPressed: isLoading
-                                        ? null
-                                        : _showForgotPasswordDialog,
-                                    child: const Text('Lupa Kata Sandi?'),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                ElevatedButton.icon(
-                                  onPressed: isLoading ? null : _submitLogin,
-                                  icon: isLoading
-                                      ? const SizedBox(
-                                          width: 18,
-                                          height: 18,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: Colors.white,
-                                          ),
-                                        )
-                                      : const Icon(Icons.login_rounded),
-                                  label: Text(
-                                    isLoading ? 'Memproses...' : 'Masuk',
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Text('Belum punya akun? '),
-                          TextButton(
-                            onPressed: isLoading
-                                ? null
-                                : () => context.go('/register'),
-                            child: const Text(
-                              'Daftar Sekarang',
-                              style: TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                          const Text('·'),
-                          TextButton(
-                            onPressed: isLoading
-                                ? null
-                                : () => context.go('/onboarding'),
-                            child: const Text('Info Fitur'),
-                          ),
-                        ],
-                      ),
-                      if (FirebaseAppConfig.useEmulator) ...[
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF0FDF4),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: AppTheme.primaryEmerald
-                                  .withValues(alpha: 0.25),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
+                          const Row(
                             children: [
-                              const Icon(
-                                Icons.dns_rounded,
-                                size: 15,
-                                color: AppTheme.primaryEmerald,
+                              BagiTigaKanLogo(size: 36),
+                              SizedBox(width: 10),
+                              BagiTigaKanWordmark(fontSize: 20),
+                              Spacer(),
+                              ThemeQuickToggleButton(),
+                            ],
+                          ),
+                          const SizedBox(height: 28),
+                          Text(
+                            'Masuk ke akunmu',
+                            style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.6,
+                              color: c.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Lanjutkan catatan patungan dan pantau pelunasan grupmu.',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: c.mutedInk,
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                          Text(
+                            'Email',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: c.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          TextFormField(
+                            controller: _emailController,
+                            keyboardType: TextInputType.emailAddress,
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [AutofillHints.email],
+                            validator: validateEmail,
+                            decoration: const InputDecoration(
+                              hintText: 'nama@email.com',
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Kata Sandi',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: c.ink,
+                                ),
                               ),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  'Mode Firebase Emulator (${FirebaseAppConfig.emulatorHost}:${FirebaseAppConfig.authEmulatorPort})',
-                                  style: const TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF065F46),
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 2,
                                   ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                onPressed: isLoading
+                                    ? null
+                                    : _showForgotPasswordDialog,
+                                child: const Text(
+                                  'Lupa kata sandi?',
+                                  style: TextStyle(fontSize: 12.5),
                                 ),
                               ),
                             ],
                           ),
-                        ),
-                      ],
-                    ],
+                          const SizedBox(height: 6),
+                          TextFormField(
+                            controller: _passwordController,
+                            obscureText: _obscurePassword,
+                            textInputAction: TextInputAction.done,
+                            autofillHints: const [AutofillHints.password],
+                            onFieldSubmitted: (_) => _submitLogin(),
+                            validator: validatePassword,
+                            decoration: InputDecoration(
+                              hintText: 'Masukkan kata sandi',
+                              suffixIcon: IconButton(
+                                icon: Icon(
+                                  _obscurePassword
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                  size: 20,
+                                  color: c.mutedInk,
+                                ),
+                                onPressed: () => setState(
+                                  () => _obscurePassword = !_obscurePassword,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 22),
+                          ElevatedButton(
+                            onPressed: isLoading ? null : _submitLogin,
+                            child: isLoading
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text('Masuk'),
+                          ),
+                          const SizedBox(height: 16),
+                          Row(
+                            children: [
+                              const Expanded(child: Divider()),
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 12),
+                                child: Text(
+                                  'atau',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: c.mutedInk,
+                                  ),
+                                ),
+                              ),
+                              const Expanded(child: Divider()),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          OutlinedButton(
+                            onPressed: isLoading
+                                ? null
+                                : () {
+                                    AppHaptics.light();
+                                    context
+                                        .read<AuthCubit>()
+                                        .signInWithGoogle();
+                                  },
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Container(
+                                  width: 20,
+                                  height: 20,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: c.surfaceSubtle,
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                  child: Text(
+                                    'G',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                      color: c.ink,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                const Text('Lanjutkan dengan Google'),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Text.rich(
+                            TextSpan(
+                              style: TextStyle(
+                                fontSize: 11.8,
+                                height: 1.45,
+                                color: c.mutedInk,
+                              ),
+                              children: [
+                                const TextSpan(
+                                  text: 'Dengan melanjutkan, kamu menyetujui ',
+                                ),
+                                TextSpan(
+                                  text: 'Syarat & Ketentuan',
+                                  style: TextStyle(
+                                    color: c.primary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  recognizer: _termsTap,
+                                ),
+                                const TextSpan(text: ' dan '),
+                                TextSpan(
+                                  text: 'Kebijakan Privasi',
+                                  style: TextStyle(
+                                    color: c.primary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  recognizer: _privacyTap,
+                                ),
+                                const TextSpan(text: ' BagiTigaKan.'),
+                              ],
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 20),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                'Belum punya akun? ',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: c.mutedInk,
+                                ),
+                              ),
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 4),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                onPressed: isLoading
+                                    ? null
+                                    : () => context.go('/register'),
+                                child: const Text('Buat Akun'),
+                              ),
+                            ],
+                          ),
+                          if (FirebaseAppConfig.useEmulator) ...[
+                            const SizedBox(height: 16),
+                            Center(
+                              child: StatusTag(
+                                icon: Icons.dns_outlined,
+                                label:
+                                    'Emulator · ${FirebaseAppConfig.emulatorHost}:${FirebaseAppConfig.authEmulatorPort}',
+                                backgroundColor: c.surfaceSubtle,
+                                foregroundColor: c.mutedInk,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),

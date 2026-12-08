@@ -50,3 +50,7 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Local Firebase Emulator snapshot data & Hosting cache
+/.emulator-data/
+/.firebase/

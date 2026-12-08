@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * FIREBASE CLOUD FUNCTIONS - PATUNGIN
+ * FIREBASE CLOUD FUNCTIONS - BAGITIGAKAN
  * Penanggung Jawab: Anggota 3 (Real-Time Settlement, Firestore Sync & FCM)
  * Menangani pengiriman Push Notification FCM secara aman dari sisi server
  * tanpa menyimpan server key di klien (NFR-01, FR-06, DFD Proses 6.0).
@@ -53,16 +53,19 @@ exports.onNotificationCreated = functions.firestore
 
     const titleMap = {
       new_bill: "Tagihan Patungan Baru",
-      pending: "Klaim Pembayaran Masuk",
-      reminder: "Pengingat Tagihan (Nudge)",
-      verified: "Pembayaran Diverifikasi Lunas!",
-      rejected: "Klaim Pembayaran Ditolak",
+      pending: "Konfirmasi Pembayaran Masuk",
+      reminder: "Pengingat Tagihan Ramah",
+      verified: "Pembayaran Sudah Lunas!",
+      rejected: "Konfirmasi Pembayaran Ditolak",
+      payment_claim: "Pembayaran Utang Masuk",
+      payment_confirmed: "Pembayaran Utang Diterima",
+      payment_rejected: "Pembayaran Utang Ditolak",
     };
 
     const messagePayload = {
       notification: {
-        title: titleMap[notif.type] || "Patungin",
-        body: notif.message || "Ada pembaruan pada tagihan grup Anda.",
+        title: titleMap[notif.type] || "BagiTigaKan",
+        body: notif.message || "Ada pembaruan tagihan di grupmu.",
       },
       data: {
         notif_id: context.params.notifId,

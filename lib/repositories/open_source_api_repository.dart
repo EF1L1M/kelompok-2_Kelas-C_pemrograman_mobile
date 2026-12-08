@@ -1,7 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import '../core/network/api_response.dart';
+import '../core/ocr/ai_receipt_reader.dart';
+import '../core/ocr/receipt_text_recognizer.dart';
 import '../core/utils/isolate_workers.dart';
 
 // ============================================================================
@@ -10,9 +14,11 @@ import '../core/utils/isolate_workers.dart';
 //    Endpoint utama sesuai dokumen halaman 2:
 //    https://api.frankfurter.dev/v2/rates?base=USD&quotes=IDR
 //    Dilengkapi fallback ke v1 (api.frankfurter.app) & cache kurs offline (NFR-03).
-// 2. Open-Source OCR API (Tesseract / Donut / TrOCR):
-//    Mengompres citra struk & mem-parsing JSON hasil ekstraksi di dalam
-//    Isolate.run agar UI thread tetap mulus (NFR-02).
+// 2. Pindai Struk Nyata (Andika Fauzan Sunarko, D121241091):
+//    Foto dari kamera/galeri -> pra-proses di Isolate.run -> OCR on-device
+//    (ML Kit di Android, Tesseract.js di Web) -> parser teks di Isolate.run.
+// 3. Contoh Struk (Demo): 3 payload JSON siap pakai untuk presentasi saat
+//    tidak ada struk fisik. Diberi label "Contoh" agar tidak dikira hasil scan.
 // ============================================================================
 
 class ExchangeRateResult {
@@ -32,9 +38,9 @@ class ExchangeRateResult {
 }
 
 enum ReceiptPresetType {
-  restoJepangIdr('Struk Restoran Jepang (IDR)'),
-  langgananSaasUsd('Invoice Langganan Digital (USD)'),
-  belanjaKosSgd('Struk Belanja & Travel (SGD)');
+  restoJepangIdr('Contoh: Restoran Jepang (IDR)'),
+  langgananSaasUsd('Contoh: Langganan Digital (USD)'),
+  belanjaKosSgd('Contoh: Belanja & Travel (SGD)');
 
   final String label;
   const ReceiptPresetType(this.label);
@@ -65,7 +71,7 @@ class OpenSourceApiRepository {
           quoteCurrency: 'IDR',
           rateToIdr: 1.0,
           rateDate: DateTime.now(),
-          sourceEndpoint: 'Mata Uang Lokal (IDR = 1.0)',
+          sourceEndpoint: 'Rupiah (tanpa konversi)',
         ),
       );
     }
@@ -113,7 +119,7 @@ class OpenSourceApiRepository {
               quoteCurrency: 'IDR',
               rateToIdr: parsedRate,
               rateDate: parsedDate,
-              sourceEndpoint: 'Kurs Pasar Terkini (Live)',
+              sourceEndpoint: 'Kurs hari ini',
             ),
             executionTimeMs: sw.elapsedMilliseconds,
           );
@@ -132,71 +138,151 @@ class OpenSourceApiRepository {
         quoteCurrency: 'IDR',
         rateToIdr: fallbackRate,
         rateDate: DateTime.now(),
-        sourceEndpoint: 'Kurs Referensi Tersimpan (Dikunci pada Tagihan)',
+        sourceEndpoint: 'Kurs cadangan (offline)',
       ),
       isFromFallbackCache: true,
       executionTimeMs: sw.elapsedMilliseconds,
     );
   }
 
-  /// Ekstraksi Struk via Open-Source OCR (Tesseract / Donut / TrOCR)
-  /// Menjalankan kompresi citra & parsing JSON di `Isolate.run` (FR-03, NFR-02).
-  Future<ApiResponse<ParsedReceiptDraft>> processReceiptWithOpenSourceOcr({
-    required Uint8List imageBytes,
-    ReceiptPresetType preset = ReceiptPresetType.restoJepangIdr,
-    String? customOcrEndpoint,
+  /// Pindai Struk Nyata dari foto kamera / galeri (FR-03, NFR-02, UFD-3a).
+  /// 1. Pra-proses foto (orientasi, resize, grayscale, JPEG) di `Isolate.run`.
+  /// 2. Baca struk dengan AI Gemini (Firebase AI Logic, gratis) — paling akurat.
+  /// 3. Bila AI gagal/tidak aktif: OCR on-device ML Kit (Android) / Tesseract.js
+  ///    (Web), lalu parsing teks di `Isolate.run`.
+  Future<ApiResponse<ParsedReceiptDraft>> scanReceiptImage(
+    Uint8List imageBytes, {
+    bool allowAi = true,
   }) async {
+    final Stopwatch sw = Stopwatch()..start();
     try {
-      // Langkah 1 (UFD-3a): Kompres citra struk di background Isolate
-      final Uint8List compressedBytes =
+      final Uint8List preparedBytes =
           await IsolateWorkers.compressReceiptImageInIsolate(imageBytes);
 
-      String rawOcrJson;
-
-      // Jika endpoint OCR open-source eksternal (Tesseract / HuggingFace Donut/TrOCR) dikonfigurasi:
-      if (customOcrEndpoint != null && customOcrEndpoint.trim().isNotEmpty) {
-        final response = await http
-            .post(
-              Uri.parse(customOcrEndpoint),
-              headers: {'Content-Type': 'application/octet-stream'},
-              body: compressedBytes,
-            )
-            .timeout(const Duration(seconds: 6));
-
-        if (response.statusCode == 200) {
-          rawOcrJson = response.body;
-        } else {
-          rawOcrJson = _buildOpenSourceOcrJsonPayload(preset);
+      // Langkah 2: AI Gemini (opsional — menghormati preferensi Pengaturan)
+      String aiFallbackNote = '';
+      if (allowAi && AiReceiptReader.enabled) {
+        try {
+          final payload = await _aiReader.read(preparedBytes);
+          final ParsedReceiptDraft aiDraft =
+              await IsolateWorkers.parseOcrJsonInIsolate(
+            rawJsonPayload: jsonEncode(payload),
+            compressedSizeBytes: preparedBytes.length,
+          );
+          if (aiDraft.items.isNotEmpty) {
+            sw.stop();
+            return ApiSuccess(
+              data: aiDraft,
+              executionTimeMs: sw.elapsedMilliseconds,
+            );
+          }
+          aiFallbackNote = 'AI tidak menemukan item';
+        } on FormatException catch (e) {
+          // AI yakin foto bukan struk / kosong -> tidak perlu OCR cadangan.
+          return ApiFailure(errorMessage: e.message);
+        } catch (e) {
+          aiFallbackNote = _describeAiError(e);
         }
-      } else {
-        // Simulasi respons JSON dari engine Tesseract / Donut OCR Open-Source
-        await Future<void>.delayed(const Duration(milliseconds: 350));
-        rawOcrJson = _buildOpenSourceOcrJsonPayload(preset);
       }
 
-      // Langkah 2 (UFD-3a): Decode & parse JSON OCR di dalam Isolate.run
-      final ParsedReceiptDraft draft =
-          await IsolateWorkers.parseOcrJsonInIsolate(
-        rawJsonPayload: rawOcrJson,
-        compressedSizeBytes: compressedBytes.length,
-      );
+      // Langkah 3: OCR cadangan on-device
+      final List<String> rows = await recognizeReceiptRows(preparedBytes);
+      if (rows.isEmpty) {
+        return const ApiFailure(
+          errorMessage:
+              'Tidak ada teks yang terbaca. Pastikan struk terang, tidak buram, '
+              'dan memenuhi layar, lalu coba lagi.',
+        );
+      }
 
-      return ApiSuccess(
-        data: draft,
-        executionTimeMs: draft.isolateDurationMs,
+      final ParsedReceiptDraft draft =
+          await IsolateWorkers.parseReceiptTextInIsolate(
+        rows: rows,
+        compressedSizeBytes: preparedBytes.length,
+        engineName: ocrEngineName,
       );
-    } catch (e) {
+      if (draft.items.isEmpty) {
+        return ApiFailure(
+          errorMessage:
+              'Teks struk terbaca (${rows.length} baris), tetapi tidak ada item '
+              'berharga yang dikenali. Foto ulang lebih dekat atau isi item manual.',
+        );
+      }
+
+      sw.stop();
+      return ApiSuccess(
+        data: aiFallbackNote.isEmpty
+            ? draft
+            : draft.withFallbackNote(aiFallbackNote),
+        executionTimeMs: sw.elapsedMilliseconds,
+      );
+    } on UnsupportedError catch (e) {
       return ApiFailure(
+        errorMessage: e.message ?? 'Pindai struk tidak didukung di perangkat ini.',
+      );
+    } on FormatException catch (e) {
+      return ApiFailure(errorMessage: e.message);
+    } on TimeoutException {
+      return const ApiFailure(
         errorMessage:
-            'Gagal mengekstrak struk via OCR ($e). Silakan gunakan input manual.',
+            'Pemindaian struk melebihi batas waktu. Periksa koneksi internetmu atau coba foto ulang lebih dekat.',
+      );
+    } catch (e, st) {
+      debugPrint('scanReceiptImage error: $e\n$st');
+      return const ApiFailure(
+        errorMessage:
+            'Gagal memindai struk. Pastikan foto jelas (JPG/PNG) dan koneksi aktif, lalu coba lagi atau isi item manual.',
       );
     }
   }
 
-  String _buildOpenSourceOcrJsonPayload(ReceiptPresetType preset) {
+  final AiReceiptReader _aiReader = const AiReceiptReader();
+
+  /// Ringkasan singkat penyebab AI gagal untuk ditampilkan di badge.
+  static String _describeAiError(Object e) {
+    final text = e.toString().toLowerCase();
+    if (e is TimeoutException) return 'AI terlalu lama merespons';
+    if (text.contains('quota') || text.contains('resource_exhausted')) {
+      return 'kuota AI harian habis';
+    }
+    if (text.contains('firebasevertexai') ||
+        text.contains('api has not been used') ||
+        text.contains('get started')) {
+      return 'Firebase AI Logic belum diaktifkan';
+    }
+    if (text.contains('not found') || text.contains('is not supported')) {
+      return 'model AI tidak tersedia';
+    }
+    if (text.contains('network') ||
+        text.contains('socket') ||
+        text.contains('failed host lookup')) {
+      return 'tidak ada koneksi internet';
+    }
+    return 'AI tidak tersedia';
+  }
+
+  /// Memuat Contoh Struk (Demo) — bukan hasil OCR, ditandai jelas di UI.
+  /// JSON tetap di-decode di `Isolate.run` seperti alur pindai sungguhan.
+  Future<ApiResponse<ParsedReceiptDraft>> loadDemoReceipt(
+    ReceiptPresetType preset,
+  ) async {
+    try {
+      final String rawJson = _buildDemoReceiptJsonPayload(preset);
+      final ParsedReceiptDraft draft =
+          await IsolateWorkers.parseOcrJsonInIsolate(
+        rawJsonPayload: rawJson,
+        compressedSizeBytes: 0,
+      );
+      return ApiSuccess(data: draft, executionTimeMs: draft.isolateDurationMs);
+    } catch (e) {
+      return ApiFailure(errorMessage: 'Gagal memuat contoh struk ($e).');
+    }
+  }
+
+  String _buildDemoReceiptJsonPayload(ReceiptPresetType preset) {
     final Map<String, dynamic> payload = switch (preset) {
       ReceiptPresetType.restoJepangIdr => {
-          'engine': 'Donut-OCR-OpenSource-v1 (HuggingFace/Tesseract)',
+          'engine': 'Contoh Struk (Demo)',
           'merchant_title': 'Marugame Udon & Tempura Kota Kasablanka',
           'currency': 'IDR',
           'items': [
@@ -210,7 +296,7 @@ class OpenSourceApiRepository {
           'discount': 15000, // Diskon Promo Mahasiswa
         },
       ReceiptPresetType.langgananSaasUsd => {
-          'engine': 'TrOCR-Receipt-OpenSource',
+          'engine': 'Contoh Struk (Demo)',
           'merchant_title': 'Patungan Claude Pro, Cursor & Vercel (USD)',
           'currency': 'USD',
           'items': [
@@ -223,7 +309,7 @@ class OpenSourceApiRepository {
           'discount': 3.35, // Student Promo Credit (USD)
         },
       ReceiptPresetType.belanjaKosSgd => {
-          'engine': 'Tesseract-5-LSTM-OpenSource',
+          'engine': 'Contoh Struk (Demo)',
           'merchant_title': 'Titip Beli Snack & Adaptor Travel (SGD)',
           'currency': 'SGD',
           'items': [

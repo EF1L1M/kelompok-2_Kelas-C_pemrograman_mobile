@@ -1,16 +1,17 @@
 rules_version = '2';
 
 // ============================================================================
-// FIRESTORE SECURITY RULES - PATUNGIN (SMART SPLIT-BILL & BUDGET)
+// FIRESTORE SECURITY RULES - BAGITIGAKAN (SMART SPLIT-BILL & BUDGET)
 // Mengimplementasikan RBAC Lapis ke-2 (Deny-by-default, NFR-01, Tabel 2.5, BR-07)
 // Kompatibel dengan Firebase Local Emulator Suite & Cloud Firestore produksi.
 // ============================================================================
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper: Cek apakah pengguna sudah login
+    // Helper: Cek apakah pengguna sudah login DAN emailnya telah terverifikasi
+    // Mencegah akun dengan email palsu membaca atau menulis data Cloud Firestore
     function isAuthenticated() {
-      return request.auth != null;
+      return request.auth != null && request.auth.token.email_verified == true;
     }
 
     // Helper: Cek apakah pengguna adalah pemilik dokumen
@@ -39,8 +40,7 @@ service cloud.firestore {
     // 1. Entitas USERS & USER_DEVICES (D1)
     match /users/{uid} {
       allow read: if isAuthenticated();
-      allow create, update: if isOwner(uid);
-      allow delete: if false;
+      allow create, update, delete: if isOwner(uid);
 
       match /devices/{deviceId} {
         allow read, write: if isOwner(uid);
@@ -52,7 +52,10 @@ service cloud.firestore {
       allow read: if isAuthenticated();
       allow create: if isAuthenticated() &&
         !exists(/databases/$(database)/documents/invite_codes/$(code));
-      allow delete: if isAuthenticated();
+      // Hanya Admin Grup pemilik kode yang boleh menghapus kode undangan
+      allow delete: if isAuthenticated() &&
+        resource.data.group_id is string &&
+        isGroupAdmin(resource.data.group_id);
     }
 
     // 2. Entitas GROUPS & GROUP_MEMBERS (D2)
@@ -65,11 +68,22 @@ service cloud.firestore {
       allow create: if isAuthenticated() &&
         request.resource.data.admin_uid == request.auth.uid &&
         request.auth.uid in request.resource.data.member_uids;
-      // Group Admin bebas mengubah info grup; pengguna baru yang gabung via kode hanya boleh menambah dirinya ke member_uids.
+      // Group Admin bebas mengubah info grup;
+      // Pengguna baru yang gabung via kode boleh MENAMBAHKAN dirinya sendiri ke member_uids;
+      // Anggota biasa (non-admin) boleh MENGHAPUS dirinya sendiri saat keluar dari grup.
       allow update: if isGroupAdmin(gid) || (
         isAuthenticated() &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['member_uids']) &&
+        request.resource.data.member_uids.hasAll(resource.data.member_uids) &&
+        request.resource.data.member_uids.size() == resource.data.member_uids.size() + 1 &&
         request.auth.uid in request.resource.data.member_uids
+      ) || (
+        isMember(gid) &&
+        !isGroupAdmin(gid) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['member_uids']) &&
+        resource.data.member_uids.hasAll(request.resource.data.member_uids) &&
+        request.resource.data.member_uids.size() == resource.data.member_uids.size() - 1 &&
+        !(request.auth.uid in request.resource.data.member_uids)
       );
       allow delete: if isGroupAdmin(gid);
 
@@ -82,7 +96,9 @@ service cloud.firestore {
             getAfter(/databases/$(database)/documents/groups/$(gid)).data.admin_uid == request.auth.uid) ||
           (isGroupAdmin(gid) && request.resource.data.role == 'member')
         );
-        allow update, delete: if isGroupAdmin(gid);
+        allow update: if isGroupAdmin(gid);
+        allow delete: if isGroupAdmin(gid) ||
+          (isOwner(uid) && resource.data.role == 'member');
       }
 
       // 3. Entitas BILLS, BILL_ITEMS, ITEM_ASSIGNMENTS, BILL_PARTICIPANTS (D3 & D4)
@@ -90,8 +106,22 @@ service cloud.firestore {
         allow read: if isMember(gid);
         allow create: if isMember(gid) &&
           request.resource.data.creator_uid == request.auth.uid;
-        // Bill Creator mengedit tagihan/verifikasi; anggota memperbarui ringkasan klaim miliknya
-        allow update: if isBillCreator(gid, bid) || isMember(gid);
+        // Bill Creator bebas mengedit/verifikasi tagihan.
+        // Anggota biasa HANYA boleh memperbarui status pembayaran miliknya sendiri
+        // pada `participant_summaries[uid]` dari unpaid/rejected -> pending/unpaid
+        // tanpa boleh mengubah nominal (total_due_idr) atau field lain.
+        allow update: if isBillCreator(gid, bid) || (
+          isMember(gid) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participant_summaries']) &&
+          request.resource.data.participant_summaries
+            .diff(resource.data.participant_summaries)
+            .affectedKeys()
+            .hasOnly([request.auth.uid]) &&
+          request.resource.data.participant_summaries[request.auth.uid].total_due_idr ==
+            resource.data.participant_summaries[request.auth.uid].total_due_idr &&
+          resource.data.participant_summaries[request.auth.uid].payment_status in ['unpaid', 'rejected'] &&
+          request.resource.data.participant_summaries[request.auth.uid].payment_status in ['pending', 'unpaid']
+        );
         // Hapus tagihan hanya oleh Creator atau Group Admin
         allow delete: if isBillCreator(gid, bid) || isGroupAdmin(gid);
 
@@ -112,6 +142,7 @@ service cloud.firestore {
           allow update: if (
             // Member (Debitur) hanya boleh mengubah miliknya sendiri: unpaid/rejected -> pending atau rejected -> unpaid
             (isOwner(debtorUid) &&
+              request.resource.data.total_due_idr == resource.data.total_due_idr &&
               resource.data.payment_status in ['unpaid', 'rejected'] &&
               request.resource.data.payment_status in ['pending', 'unpaid'])
             ||
@@ -119,6 +150,48 @@ service cloud.firestore {
             isBillCreator(gid, bid)
           );
         }
+      }
+
+      // 3b. Entitas DEBT_PAYMENTS: pembayaran utang total / sebagian ke Yang Bayar Dulu
+      // (fitur Utang Bareng). Anggota hanya boleh membuat pembayaran atas
+      // namanya sendiri berstatus pending; penerima boleh mencatat pelunasan langsung
+      // (confirmed) saat menandai lunas manual atau memproses pembayaran pending.
+      match /payments/{paymentId} {
+        allow read: if isMember(gid);
+        allow create: if isMember(gid) &&
+          request.resource.data.amount_idr is number &&
+          request.resource.data.amount_idr > 0 && (
+            (
+              request.resource.data.payer_uid == request.auth.uid &&
+              request.resource.data.payee_uid is string &&
+              request.resource.data.payee_uid != request.auth.uid &&
+              exists(/databases/$(database)/documents/groups/$(gid)/members/$(request.resource.data.payee_uid)) &&
+              request.resource.data.status == 'pending'
+            ) || (
+              request.resource.data.payee_uid == request.auth.uid &&
+              request.resource.data.payer_uid is string &&
+              request.resource.data.payer_uid != request.auth.uid &&
+              exists(/databases/$(database)/documents/groups/$(gid)/members/$(request.resource.data.payer_uid)) &&
+              request.resource.data.status == 'confirmed'
+            )
+          );
+        allow update: if isMember(gid) &&
+          resource.data.payee_uid == request.auth.uid &&
+          resource.data.status == 'pending' &&
+          request.resource.data.status in ['confirmed', 'rejected'] &&
+          request.resource.data.amount_idr == resource.data.amount_idr &&
+          request.resource.data.payer_uid == resource.data.payer_uid &&
+          request.resource.data.payee_uid == resource.data.payee_uid;
+        // Hanya Group Admin yang boleh menghapus saat proses hapus grup
+        allow delete: if isGroupAdmin(gid);
+      }
+
+      // 3c. Log cooldown pengingat ramah (anti-spam lintas sesi & perangkat)
+      match /reminder_logs/{logId} {
+        allow read: if isMember(gid);
+        allow create, update: if isMember(gid) &&
+          request.resource.data.sender_uid == request.auth.uid;
+        allow delete: if isGroupAdmin(gid);
       }
     }
 

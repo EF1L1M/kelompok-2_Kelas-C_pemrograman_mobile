@@ -2,19 +2,20 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 // ============================================================================
-// PUSH NOTIFICATIONS SERVICE (FCM + LOCAL PUSH BANNER DISPATCHER)
-// Penanggung Jawab: Anggota 3 (Tabel 1.3, FR-06, Bab 6)
-// Mendukung kondisi Foreground, Background, dan Terminated, serta
-// navigasi otomatis ke Bill Detail saat notifikasi diketuk tanpa
-// bergantung pada symlink native plugin Windows.
+// IN-APP NOTIFICATION BANNER DISPATCHER
+// Menampilkan banner notifikasi real-time saat aplikasi sedang dibuka
+// (foreground) dari stream koleksi `notifications` Firestore, dan menangani
+// navigasi otomatis ke halaman Tagihan atau Utang Bareng saat banner diketuk.
 // ============================================================================
 
 class NotificationTapPayload {
+  final String notifId;
   final String billId;
   final String groupId;
   final String type;
 
   const NotificationTapPayload({
+    this.notifId = '',
     required this.billId,
     required this.groupId,
     required this.type,
@@ -53,6 +54,10 @@ class NotificationService {
 
   bool _isInitialized = false;
 
+  /// Diatur dari halaman Pengaturan — jika false, banner mengambang tidak
+  /// ditampilkan namun semua notifikasi tetap masuk ke Kotak Masuk.
+  bool bannersEnabled = true;
+
   Future<void> initialize() async {
     if (_isInitialized) return;
     _isInitialized = true;
@@ -69,17 +74,20 @@ class NotificationService {
   /// Menampilkan Push Notification lokal di perangkat (dipanggil saat pesan FCM
   /// foreground diterima atau saat trigger event tagihan baru / klaim / nudge / verifikasi)
   Future<void> showPushNotification({
+    String notifId = '',
     required String title,
     required String body,
     required String groupId,
     required String billId,
     required String type,
   }) async {
+    if (!bannersEnabled) return;
     if (!_isInitialized) {
       await initialize();
     }
 
     final payload = NotificationTapPayload(
+      notifId: notifId,
       groupId: groupId,
       billId: billId,
       type: type,

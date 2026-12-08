@@ -2,18 +2,18 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+import '../../firebase_options.dart';
 
 // ============================================================================
-// KONFIGURASI FIREBASE & LOCAL EMULATOR SUITE
-// Mendukung Web (Chrome) dan Android (Emulator / Perangkat Fisik).
+// KONFIGURASI FIREBASE CLOUD (`bagitigakan`) & LOCAL EMULATOR SUITE
+// Mendukung Web (Chrome/Hosting) dan Android (Emulator / Perangkat Fisik).
 //
-// Secara default terhubung ke Firebase Local Emulator Suite (demo-patungin).
-// Untuk berpindah ke Firebase Cloud produksi di tahap berikutnya:
-//   1. Jalankan `flutterfire configure` untuk menghasilkan firebase_options.dart
-//   2. Jalankan aplikasi dengan `--dart-define=USE_FIREBASE_EMULATOR=false`
+// Secara default terhubung ke Firebase Cloud produksi (`bagitigakan`).
+// Untuk menjalankan mode Local Emulator Suite secara offline:
+//   flutter run --dart-define=USE_FIREBASE_EMULATOR=true
 //
-// Untuk perangkat Android fisik di jaringan Wi-Fi yang sama dengan PC:
-//   flutter run --dart-define=FIREBASE_EMULATOR_HOST=192.168.x.x
+// Untuk perangkat Android fisik di jaringan Wi-Fi yang sama dengan PC emulator:
+//   flutter run --dart-define=USE_FIREBASE_EMULATOR=true --dart-define=FIREBASE_EMULATOR_HOST=192.168.x.x
 // ============================================================================
 
 class FirebaseAppConfig {
@@ -21,12 +21,12 @@ class FirebaseAppConfig {
 
   static const bool useEmulator = bool.fromEnvironment(
     'USE_FIREBASE_EMULATOR',
-    defaultValue: true,
+    defaultValue: false,
   );
 
-  static const String projectId = String.fromEnvironment(
+  static const String _customProjectId = String.fromEnvironment(
     'FIREBASE_PROJECT_ID',
-    defaultValue: 'demo-patungin',
+    defaultValue: '',
   );
 
   static const String _customEmulatorHost = String.fromEnvironment(
@@ -39,6 +39,11 @@ class FirebaseAppConfig {
 
   static bool _initialized = false;
   static bool get isInitialized => _initialized;
+
+  static String get projectId {
+    if (_customProjectId.isNotEmpty) return _customProjectId;
+    return useEmulator ? 'demo-bagitigakan' : 'bagitigakan';
+  }
 
   static String get emulatorHost {
     if (_customEmulatorHost.isNotEmpty) return _customEmulatorHost;
@@ -53,14 +58,14 @@ class FirebaseAppConfig {
   static FirebaseOptions get emulatorOptions {
     final String appId = switch (defaultTargetPlatform) {
       TargetPlatform.android when !kIsWeb =>
-        '1:123456789000:android:patungin00000001',
+        '1:123456789000:android:bagitigakan00001',
       TargetPlatform.iOS when !kIsWeb =>
-        '1:123456789000:ios:patungin00000001',
-      _ => '1:123456789000:web:patungin00000001',
+        '1:123456789000:ios:bagitigakan00001',
+      _ => '1:123456789000:web:bagitigakan00001',
     };
 
     return FirebaseOptions(
-      apiKey: 'demo-patungin-local-key',
+      apiKey: 'demo-bagitigakan-local-key',
       appId: appId,
       messagingSenderId: '123456789000',
       projectId: projectId,
@@ -72,9 +77,10 @@ class FirebaseAppConfig {
   static Future<void> initialize() async {
     if (_initialized) return;
 
-    await Firebase.initializeApp(options: emulatorOptions);
-
     if (useEmulator) {
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp(options: emulatorOptions);
+      }
       final host = emulatorHost;
       await FirebaseAuth.instance.useAuthEmulator(host, authEmulatorPort);
       FirebaseFirestore.instance.useFirestoreEmulator(
@@ -87,9 +93,23 @@ class FirebaseAppConfig {
         persistenceEnabled: false,
       );
       debugPrint(
-        'Patungin terhubung ke Firebase Local Emulator Suite '
+        'BagiTigaKan terhubung ke Firebase Local Emulator Suite '
         '(Auth: $host:$authEmulatorPort, Firestore: $host:$firestoreEmulatorPort, '
         'Project: $projectId).',
+      );
+    } else {
+      if (Firebase.apps.isEmpty) {
+        try {
+          await Firebase.initializeApp(
+            options: DefaultFirebaseOptions.currentPlatform,
+          );
+        } on FirebaseException catch (e) {
+          // Abaikan jika native FirebaseInitProvider sudah menginisialisasi app [DEFAULT]
+          if (e.code != 'duplicate-app') rethrow;
+        }
+      }
+      debugPrint(
+        'BagiTigaKan terhubung ke Firebase Cloud (Project: $projectId).',
       );
     }
 

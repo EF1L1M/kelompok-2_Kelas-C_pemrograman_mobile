@@ -2,12 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/app_components.dart';
 import '../cubit/auth_cubit.dart';
 import '../cubit/auth_state.dart';
-
-// ============================================================================
-// SPLASH SCREEN (UFD-1: Tunggu FirebaseAuth authStateChanges -> Home / Onboarding / Login)
-// ============================================================================
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -23,7 +20,7 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    Future<void>.delayed(const Duration(milliseconds: 800), () {
+    Future<void>.delayed(const Duration(milliseconds: 420), () {
       if (!mounted) return;
       _minDelayElapsed = true;
       _tryNavigate(context.read<AuthCubit>().state);
@@ -37,7 +34,10 @@ class _SplashScreenState extends State<SplashScreen> {
     _hasNavigated = true;
     switch (state) {
       case AuthAuthenticated():
-        context.go('/home');
+        final pendingCode = context.read<AuthCubit>().consumePendingInviteCode();
+        context.go(pendingCode != null ? '/join/$pendingCode' : '/home');
+      case AuthEmailUnverified():
+        context.go('/verify-email');
       case AuthUnauthenticated(:final showOnboardingFirst):
         context.go(showOnboardingFirst ? '/onboarding' : '/login');
       default:
@@ -47,67 +47,43 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return BlocListener<AuthCubit, AuthState>(
       listener: (context, state) => _tryNavigate(state),
       child: Scaffold(
-        backgroundColor: AppTheme.darkSlate,
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 88,
-                height: 88,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [AppTheme.primaryEmerald, AppTheme.secondaryTeal],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(24),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppTheme.primaryEmerald.withValues(alpha: 0.4),
-                      blurRadius: 24,
-                      offset: const Offset(0, 8),
+        backgroundColor: c.canvas,
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const BagiTigaKanLogo(size: 64),
+                  const SizedBox(height: 18),
+                  const BagiTigaKanWordmark(fontSize: 26),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Patungan bareng teman, adil sampai rupiah terakhir.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: c.mutedInk,
+                      fontSize: 13.5,
+                      height: 1.45,
                     ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.receipt_long_rounded,
-                  size: 46,
-                  color: Colors.white,
-                ),
+                  ),
+                  const SizedBox(height: 32),
+                  SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      color: c.primary,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 24),
-              const Text(
-                'Patungin',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 26,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.5,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Pindai Struk · Konversi Kurs Otomatis · Patungan Real-Time',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.7),
-                  fontSize: 13,
-                ),
-              ),
-              const SizedBox(height: 32),
-              const SizedBox(
-                width: 28,
-                height: 28,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.6,
-                  color: AppTheme.primaryEmerald,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
