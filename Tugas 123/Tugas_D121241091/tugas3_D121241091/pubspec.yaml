@@ -1,0 +1,23 @@
+name: cuaca_app
+description: "Cuaca Kita - aplikasi cuaca Flutter yang menarik data dari Open-Meteo API (Tugas 3 Andika Fauzan Sunarko, D121241091)."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  # Satu-satunya paket tambahan: untuk memanggil REST API Open-Meteo
+  http: ^1.2.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
