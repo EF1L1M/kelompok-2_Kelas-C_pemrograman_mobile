@@ -6,3 +6,4 @@ Folder ini berisi kumpulan tugas individu (Tugas 1, Tugas 2, dan Tugas 3) dari s
 Setiap kontributor menambahkan folder masing-masing dengan format `Tugas_<NIM>` di dalam folder ini:
 
 - `Tugas_D121241012/` — Muh. Tsaqif Ausaf
+- `Tugas_D121241039/` — Zaky Ahmad Ghufran Azuz
